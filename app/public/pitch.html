@@ -70,18 +70,18 @@
     color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:7px;
     padding:7px 9px;margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-  /* ——— stepped flow ——— */
-  .flow{margin-top:clamp(26px,3.4vw,42px);display:flex;flex-direction:column;flex:1}
-  .f{display:grid;grid-template-columns:auto 1fr;gap:clamp(18px,2.4vw,34px);position:relative;
-    padding-bottom:clamp(20px,3vw,38px)}
-  .f:last-child{padding-bottom:0}
-  .f .dot{width:46px;height:46px;border-radius:50%;background:var(--ink);color:var(--card);
-    display:grid;place-items:center;font-family:var(--display);font-weight:600;font-size:17px;flex:none;z-index:1}
-  .f::before{content:"";position:absolute;left:22.5px;top:48px;bottom:-2px;width:0;border-left:2px dotted #c7c7c2}
-  .f:last-child::before{display:none}
-  .f .fh{font-family:var(--display);font-size:clamp(23px,3.1vw,42px);font-weight:600;
-    letter-spacing:-.04em;line-height:1.05;margin:6px 0 6px}
-  .f .fd{font-size:clamp(14px,1.4vw,17px);color:var(--mute);line-height:1.4;font-weight:500}
+  /* ——— product shots ——— */
+  .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,1.8vw,26px);
+    margin-top:clamp(24px,3.2vw,40px);flex:1;align-content:start}
+  .shot{min-width:0;display:flex;flex-direction:column}
+  .shot .fr{background:var(--well);border:1px solid var(--line);
+    border-radius:clamp(14px,1.7vw,22px);aspect-ratio:3/4;
+    display:flex;align-items:center;justify-content:center;
+    padding:clamp(8px,1.1vw,15px);overflow:hidden}
+  .shot .fr img{max-width:100%;max-height:100%;min-height:0;width:auto;height:auto;
+    display:block;border-radius:9px}
+  .shot .cap{font-family:var(--display);font-size:clamp(14px,1.6vw,20px);font-weight:600;
+    letter-spacing:-.035em;line-height:1.15;margin-top:clamp(10px,1.2vw,16px)}
 
   /* ——— value rows ——— */
   .rows{border-top:1px solid var(--line)}
@@ -116,15 +116,6 @@
   .tli.go .d{color:#8d8d88}
   .tli.go .w{color:#fff}
 
-  /* ——— proof strip ——— */
-  .proof{margin-top:clamp(18px,2.2vw,26px);background:var(--well);border-radius:12px;
-    padding:clamp(13px,1.6vw,18px) clamp(14px,1.8vw,20px);display:flex;flex-wrap:wrap;
-    gap:6px 22px;align-items:baseline}
-  .proof .pl{font-family:var(--display);font-size:11px;letter-spacing:.18em;text-transform:uppercase;
-    color:var(--faint);font-weight:600;width:100%}
-  .proof code{font-family:var(--mono);font-size:clamp(11px,1.15vw,13.5px);letter-spacing:-.02em}
-  .proof .pd{font-size:13px;color:var(--mute);font-weight:500}
-
   /* ——— chart ——— */
   .chart{display:flex;align-items:flex-end;gap:16px;height:clamp(140px,21vh,220px);margin-top:34px}
   .bar{flex:1;background:var(--ink);border-radius:7px 7px 0 0;position:relative;min-height:5px}
@@ -155,8 +146,6 @@
     .tli{grid-template-columns:76px 1fr;gap:14px}
     .tli.go{margin-inline:0;padding-inline:14px}
     .s{min-height:0}
-    .f .dot{width:38px;height:38px;font-size:15px}
-    .f::before{left:18.5px;top:40px}
     h2{max-width:none}
   }
   @media (max-width:560px){
@@ -167,9 +156,11 @@
     .g .h{font-size:14.5px;letter-spacing:-.025em}
     .g .d{font-size:12.5px}
     .addr{font-size:10px;padding:6px 7px}
-    .proof{gap:4px 14px}
     .stat .n{font-size:34px}
     .st{gap:16px}
+    .shots{grid-template-columns:1fr;gap:18px}
+    .shot .fr{aspect-ratio:auto;padding:10px}
+    .shot .fr img{max-width:100%;width:100%}
   }
   @media print{ body{background:#fff} .s{break-inside:avoid;box-shadow:none;border:1px solid #ddd} .deck{gap:12px} }
 </style>
@@ -273,21 +264,21 @@
 <section class="s">
   <p class="kicker">The solution</p>
   <h2>Send a link.<br>That's it.</h2>
-  <div class="flow">
-    <div class="f">
-      <div class="dot">1</div>
-      <div><div class="fh">You send</div><div class="fd">Pick an amount. Share the link.</div></div>
+  <div class="shots">
+    <div class="shot">
+      <div class="fr"><img src="01-send.png" alt="Courier send screen with $25 entered"></div>
+      <div class="cap">You send</div>
     </div>
-    <div class="f">
-      <div class="dot">2</div>
-      <div><div class="fh">They open it</div><div class="fd">No app. No seed phrase. Five seconds.</div></div>
+    <div class="shot">
+      <div class="fr"><img src="02-claim.png" alt="What the recipient sees when they open the link"></div>
+      <div class="cap">They open it</div>
     </div>
-    <div class="f">
-      <div class="dot">3</div>
-      <div><div class="fh">They cash out</div><div class="fd">Local currency, through a licensed anchor.</div></div>
+    <div class="shot">
+      <div class="fr"><img src="03-done.png" alt="The money is claimed and now theirs"></div>
+      <div class="cap">It is theirs</div>
     </div>
   </div>
-  <p class="note">Unclaimed? <b>It comes back.</b></p>
+  <p class="note">No app, no seed phrase. Unclaimed? <b>It comes back.</b></p>
   <div class="mk"><img src="courier-mark.png" alt=""> courier.cash</div>
 </section>
 
@@ -345,7 +336,6 @@
     </div>
 
   </div>
-  <p class="note">Hidden amounts are roadmap, not live.</p>
   <div class="mk"><img src="courier-mark.png" alt=""> courier.cash</div>
 </section>
 
@@ -360,33 +350,14 @@
       <div class="row"><span class="t">Claimable balances</span><span class="v">Pay a key that doesn't exist</span></div>
       <div class="row"><span class="t">Sponsored reserves</span><span class="v">We fund their account</span></div>
       <div class="row"><span class="t">SEP&#8209;24 anchors</span><span class="v">Fiat out, KYC by anchor</span></div>
-      <div class="row hit"><span class="t">No contract</span><span class="v">Nothing to deploy or audit</span></div>
+      <div class="row hit"><span class="t">Claim predicates</span><span class="v">Unclaimed money returns itself. No server, no cron, no custody</span></div>
     </div>
   </div>
   <p class="note">Elsewhere: an escrow contract to write and audit.</p>
   <div class="mk"><img src="courier-mark.png" alt=""> courier.cash</div>
 </section>
 
-<!-- 7 COMPETITION -->
-<section class="s">
-  <div class="two">
-    <div>
-      <p class="kicker">Competition</p>
-      <p class="big">$4.40</p>
-      <p class="bigsub">Lumenia's lifetime volume. 109 transfers.</p>
-    </div>
-    <div class="rows" style="margin-top:6px">
-      <div class="row"><span class="t">$5 per link</span><span class="v">pilot cap</span></div>
-      <div class="row"><span class="t">4 users</span><span class="v">on its extension</span></div>
-      <div class="row"><span class="t">Also on NEAR</span><span class="v">chain-shopping</span></div>
-      <div class="row hit"><span class="t">Fiat: not started</span><span class="v">their own roadmap</span></div>
-    </div>
-  </div>
-  <p class="note">Peanut pivoted to a neobank. Coinbase never monetised link sends.</p>
-  <div class="mk"><img src="courier-mark.png" alt=""> courier.cash</div>
-</section>
-
-<!-- 8 HOW IT EARNS -->
+<!-- 7 HOW IT EARNS -->
 <section class="s">
   <div class="two">
     <div>
@@ -407,21 +378,26 @@
   <div class="mk"><img src="courier-mark.png" alt=""> courier.cash</div>
 </section>
 
-<!-- 9 OPPORTUNITY -->
+<!-- 8 OPPORTUNITY -->
 <section class="s">
   <p class="kicker">Opportunity</p>
-  <h2>Félix hid the chain.<br>It worked.</h2>
-  <div class="rows" style="margin-top:clamp(24px,3vw,38px)">
-    <div class="row"><span class="t">$8 billion</span><span class="v">processed</span></div>
-    <div class="row"><span class="t">6 million</span><span class="v">people</span></div>
-    <div class="row"><span class="t">$1.4 billion</span><span class="v">valuation, 2026</span></div>
-    <div class="row hit"><span class="t">Zero wallets</span><span class="v">no seed phrase, no address</span></div>
+  <h2 style="max-width:none">One consumer crypto app<br>really worked.</h2>
+  <div class="two" style="align-items:center">
+    <div>
+      <p class="big xl">$8bn</p>
+      <p class="bigsub">moved by F&eacute;lix. Zero wallets, zero seed phrases.</p>
+    </div>
+    <div class="rows">
+      <div class="row"><span class="t">6 million</span><span class="v">people, inside a chat app</span></div>
+      <div class="row"><span class="t">$1.4 billion</span><span class="v">valuation, 2026</span></div>
+      <div class="row hit"><span class="t">It hid the chain</span><span class="v">users never saw an address</span></div>
+    </div>
   </div>
-  <p class="note">Every Courier send is <b>an invitation to onboard.</b></p>
+  <p class="note">Courier makes the same move: <b>the chain never surfaces.</b></p>
   <div class="mk"><img src="courier-mark.png" alt=""> courier.cash</div>
 </section>
 
-<!-- 10 LAUNCHPAD -->
+<!-- 9 LAUNCHPAD -->
 <section class="s">
   <p class="kicker">Stellar India Launchpad &middot; 15&ndash;30 December</p>
   <h2>Fifteen days.<br>Mainnet on day&nbsp;10.</h2>
@@ -432,24 +408,17 @@
     <div class="tli go"><span class="d">DAY 10&ndash;11</span><span class="w">Mainnet, capped, real USDC</span></div>
     <div class="tli"><span class="d">DAY 12&ndash;15</span><span class="w">Anchor groundwork, grant proposal</span></div>
   </div>
-  <div class="proof">
-    <span class="pl">Already proven on testnet</span>
-    <code>tx 30fd967b…48d43</code>
-    <code>GAZ7SBE3…36DJ</code>
-    <span class="pd">did not exist &rarr; holds 12.5 XLM</span>
-  </div>
-  <p class="note">Not shipping: the live cash-out corridor.</p>
   <div class="mk"><img src="courier-mark.png" alt=""> courier.cash</div>
 </section>
 
-<!-- 11 VISION -->
+<!-- 10 VISION -->
 <section class="s dk ctr">
   <h1 style="max-width:13ch">Send money to anyone.</h1>
   <p class="sub" style="font-size:clamp(18px,2.3vw,30px)">Even if they have nothing.</p>
   <div class="mk"><img src="courier-mark-white.png" alt=""> courier.cash</div>
 </section>
 
-<!-- 12 QR -->
+<!-- 11 QR -->
 <section class="s ctr" style="min-height:clamp(330px,52vh,540px)">
   <div id="qr"><div class="fb">courier.cash</div></div>
   <p class="dom">courier.cash</p>
