@@ -32,7 +32,8 @@
     min-height:clamp(340px,62vh,640px);display:flex;flex-direction:column;position:relative;
     box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 28px -22px rgba(0,0,0,.3)}
   .s.dk{background:var(--dark);color:#fff}
-  .s.dk .sub,.s.dk .kicker{color:#92928d}
+  .s.dk .sub{color:#92928d}
+  .s.dk .kicker{color:#fff}
   .s.ctr{align-items:center;justify-content:center;text-align:center}
 
   /* ——— brand mark ——— */
@@ -47,8 +48,16 @@
     letter-spacing:-.05em;line-height:.9;margin:0}
   h2{font-family:var(--display);font-size:clamp(34px,5.8vw,76px);font-weight:700;
     letter-spacing:-.045em;line-height:.98;margin:0;max-width:17ch}
-  .kicker{font-family:var(--display);font-size:11px;letter-spacing:.22em;text-transform:uppercase;
-    color:var(--faint);font-weight:600;margin:0 0 clamp(14px,1.8vw,22px)}
+  /* Every slide's label. It is a direct child of the section on all of them,
+     so it lands at exactly the same offset from the top-left corner on every
+     slide. The leading rule is what makes it read as a label rather than
+     stray small text. */
+  .kicker{font-family:var(--display);font-size:12px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--ink);font-weight:700;margin:0 0 clamp(16px,2vw,24px);
+    display:flex;align-items:center;gap:10px}
+  .kicker::before{content:"";width:22px;height:2px;background:currentColor;flex:none;border-radius:1px}
+  /* the grid supplies its own top margin; the kicker already spaced it */
+  .kicker + .two{margin-top:0}
   .sub{font-size:clamp(16px,1.7vw,23px);color:var(--mute);margin:clamp(16px,2vw,24px) 0 0;
     font-weight:500;max-width:36ch;line-height:1.38}
   .s.ctr .sub{margin-inline:auto}
@@ -135,7 +144,11 @@
   #qr svg,#qr img{width:100%;height:100%;display:block}
   #qr .fb{font-family:var(--display);font-size:12px;color:var(--faint);text-align:center}
   .dom{font-family:var(--display);font-size:clamp(34px,6.5vw,74px);font-weight:700;letter-spacing:-.05em;margin:0}
-  .foot{font-size:13.5px;color:var(--faint);margin:18px 0 0;max-width:34ch;line-height:1.4;font-weight:500}
+  .foot{font-size:13.5px;color:var(--faint);margin:14px 0 0;max-width:34ch;line-height:1.4;font-weight:500}
+  /* the line that has to earn the scan: one sentence, big enough to read
+     from a seat in a room, and the only thing between the code and the fold */
+  .scanline{font-family:var(--display);font-size:clamp(17px,2.3vw,26px);font-weight:600;
+    letter-spacing:-.02em;color:var(--mute);margin:14px 0 0;max-width:24ch;line-height:1.3}
 
   @media (max-width:880px){
     .two{grid-template-columns:1fr;gap:24px;margin-top:22px}
@@ -243,9 +256,9 @@
 
 <!-- 3 STATISTICS -->
 <section class="s">
+  <p class="kicker">Market</p>
   <div class="two">
     <div>
-      <p class="kicker">Market</p>
       <h2>The size<br>of it.</h2>
       <p class="sub">They have the phone. Not the account.</p>
     </div>
@@ -341,9 +354,9 @@
 
 <!-- 6 WHY STELLAR -->
 <section class="s">
+  <p class="kicker">Why Stellar</p>
   <div class="two">
     <div>
-      <p class="kicker">Why Stellar</p>
       <h2>Only possible<br>here.</h2>
     </div>
     <div class="rows">
@@ -359,9 +372,9 @@
 
 <!-- 7 HOW IT EARNS -->
 <section class="s">
+  <p class="kicker">How it earns</p>
   <div class="two">
     <div>
-      <p class="kicker">How it earns</p>
       <p class="big xl">1%</p>
       <p class="bigsub">From the sender. Receiving is free.</p>
     </div>
@@ -422,8 +435,8 @@
 <section class="s ctr" style="min-height:clamp(330px,52vh,540px)">
   <div id="qr"><div class="fb">courier.cash</div></div>
   <p class="dom">Scan it. Get paid.</p>
-  <p class="foot">Three testnet XLM, sent to a key that does not exist until you collect it.
-    Real ledger, real mechanism, play money. &middot; courier.cash</p>
+  <p class="scanline">Claim 3 testnet XLM on your phone, in about thirty seconds.</p>
+  <p class="foot">courier.cash &middot; real ledger, real mechanism, play money</p>
 </section>
 
 </div>

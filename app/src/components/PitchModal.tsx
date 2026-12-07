@@ -22,7 +22,6 @@ const SEEN_KEY = "courier.seenPitch.v1";
 
 type Face =
   | { kind: "cover"; lede: string; foot?: string }
-  | { kind: "figure"; figure: string; unit?: string; caption: string }
   | { kind: "bars"; figure: string; caption: string; bars: { h: number; l: string }[] }
   | { kind: "flow"; steps: { t: string; d: string }[] }
   | { kind: "rows"; rows: { t: string; v: string }[] }
@@ -48,7 +47,7 @@ const SLIDES: Slide[] = [
       items: [
         "They need a wallet first",
         "Twelve words, no safety net",
-        "A second coin for fees",
+        "A second coin to move the first",
         "56 characters, one attempt",
         "Everyone sees everything",
         "The old way just works",
@@ -75,8 +74,8 @@ const SLIDES: Slide[] = [
       kind: "flow",
       steps: [
         { t: "You send", d: "Pick an amount. Share the link." },
-        { t: "They open it", d: "No app. No seed phrase. Five seconds." },
-        { t: "They cash out", d: "Local currency, through a licensed anchor." },
+        { t: "They open it", d: "No app, no seed phrase." },
+        { t: "It is theirs", d: "Unclaimed? It comes back." },
       ],
     },
   },
@@ -106,16 +105,8 @@ const SLIDES: Slide[] = [
         { t: "Claimable balances", v: "pay a key that doesn’t exist." },
         { t: "Sponsored reserves", v: "we fund their account." },
         { t: "SEP-24 anchors", v: "fiat out, KYC by the anchor." },
-        { t: "No contract", v: "nothing to deploy or audit." },
+        { t: "Claim predicates", v: "unclaimed money returns itself." },
       ],
-    },
-  },
-  {
-    kicker: "Competition",
-    face: {
-      kind: "figure",
-      figure: "$4.40",
-      caption: "Lumenia’s lifetime volume. 109 transfers. Fiat: not started.",
     },
   },
   {
@@ -133,19 +124,19 @@ const SLIDES: Slide[] = [
   },
   {
     kicker: "Opportunity",
-    head: "Félix hid the chain. It worked.",
+    head: "One consumer crypto app really worked.",
     face: {
       kind: "rows",
       rows: [
-        { t: "$8bn", v: "processed" },
-        { t: "6 million", v: "people" },
-        { t: "$1.4bn", v: "valuation, 2026" },
-        { t: "Zero wallets", v: "no seed phrase, no address" },
+        { t: "$8bn", v: "moved by Félix. Zero wallets." },
+        { t: "6 million", v: "people, inside a chat app" },
+        { t: "$1.4 billion", v: "valuation, 2026" },
+        { t: "It hid the chain", v: "users never saw an address" },
       ],
     },
   },
   {
-    kicker: "Stellar India Launchpad · 15–30 Dec",
+    kicker: "Stellar India Launchpad · 15–30 December",
     head: "Fifteen days. Mainnet on day 10.",
     face: {
       kind: "rows",
@@ -154,7 +145,7 @@ const SLIDES: Slide[] = [
         { t: "Day 4–7", v: "The claim page" },
         { t: "Day 8–9", v: "Send flow and relayer caps" },
         { t: "Day 10–11", v: "Mainnet, capped, real USDC" },
-        { t: "Day 12–15", v: "Anchor groundwork, proposal" },
+        { t: "Day 12–15", v: "Anchor groundwork, grant proposal" },
       ],
     },
   },
@@ -163,11 +154,11 @@ const SLIDES: Slide[] = [
     face: { kind: "cover", lede: "Even if they have nothing." },
   },
   {
-    head: "courier.cash",
+    head: "Scan it. Get paid.",
     face: {
       kind: "cover",
-      lede: "Stellar India Launchpad, Cohort 2.",
-      foot: "Open the full deck",
+      lede: "Claim 3 testnet XLM on your phone, in about thirty seconds.",
+      foot: "courier.cash/try",
     },
   },
 ];
@@ -201,17 +192,6 @@ function SlideFace({ face }: { face: Face }) {
               <Arrow size={13} />
             </p>
           ) : null}
-        </>
-      );
-
-    case "figure":
-      return (
-        <>
-          <p className="dc-fig num">
-            {face.figure}
-            {face.unit ? <span className="dc-unit">{face.unit}</span> : null}
-          </p>
-          <p className="dc-cap">{face.caption}</p>
         </>
       );
 
@@ -285,7 +265,7 @@ function SlideFace({ face }: { face: Face }) {
   }
 }
 
-/** The deck, as twelve swipeable previews. Any card opens the real deck. */
+/** The deck, as one swipeable preview per slide. Any card opens the real deck. */
 function DeckStrip() {
   const trackRef = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
@@ -324,7 +304,7 @@ function DeckStrip() {
         ref={trackRef}
         onScroll={onScroll}
         role="group"
-        aria-label="Pitch deck preview, 12 slides"
+        aria-label={`Pitch deck preview, ${SLIDES.length} slides`}
       >
         {SLIDES.map((s, i) => (
           <a
