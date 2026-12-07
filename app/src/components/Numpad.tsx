@@ -96,7 +96,8 @@ export default function Numpad({ onKey, empty }: Props) {
              press from assistive tech; a plain click is correct here. */
           onClick={() => onKey(k)}
         >
-          {k === "back" ? <Backspace size={20} /> : k}
+          {/* sized to sit level with the 25–27px digits beside it */}
+          {k === "back" ? <Backspace size={23} /> : k}
         </button>
       ))}
     </div>

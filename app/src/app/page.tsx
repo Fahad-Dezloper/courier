@@ -12,7 +12,6 @@ import Image from "next/image";
 import PitchModal, { PITCH_HREF, hasSeenPitch } from "@/components/PitchModal";
 import CopyRow from "@/components/CopyRow";
 import Numpad, { applyKey, clean, type PadKey } from "@/components/Numpad";
-import ThemeToggle from "@/components/ThemeToggle";
 import { Arrow, Lock } from "@/components/icons";
 import {
   CourierError,
@@ -199,7 +198,6 @@ export default function SendPage() {
             style={{ height: 48, width: "auto" }}
             priority
           />
-          <ThemeToggle />
         </header>
 
         {/* ── one box ──────────────────────────────────────── */}
@@ -373,8 +371,9 @@ export default function SendPage() {
                 ))}
               </div>
 
-              <Numpad onKey={onPad} empty={amount.length === 0} />
-
+              {/* The two quiet settings sit above the pad, not below it: the
+                  pad is the last thing between the amount and the action, so
+                  nothing comes between pressing keys and pressing send. */}
               <div className="options">
                 <label htmlFor="from">From</label>
                 <input
@@ -401,6 +400,8 @@ export default function SendPage() {
                   ))}
                 </select>
               </div>
+
+              <Numpad onKey={onPad} empty={amount.length === 0} />
 
               {error ? <p className="field-error">{error}</p> : null}
 

@@ -35,64 +35,61 @@ const SLIDES: Slide[] = [
   {
     face: {
       kind: "cover",
-      lede: "Payments that don’t wait for a wallet.",
+      lede: "Money that reaches people, not addresses.",
       foot: "courier.cash",
     },
     head: "Courier",
   },
   {
     kicker: "The problem",
-    head: "Money can only reach people who are already set up.",
+    head: "Money only reaches people who are ready.",
     face: {
-      kind: "figure",
-      figure: "6.36%",
-      caption:
-        "to send $200 through Western Union. Almost 15% through a bank. The old rails keep winning because they deliver to a person, not to an address.",
+      kind: "grid",
+      items: [
+        "They need a wallet first",
+        "Twelve words, no safety net",
+        "A second coin for fees",
+        "56 characters, one attempt",
+        "Everyone sees everything",
+        "The old way just works",
+      ],
     },
   },
   {
-    kicker: "The size of it",
-    head: "They have the phone. They don’t have the account.",
+    kicker: "Market",
+    head: "The size of it.",
     face: {
       kind: "rows",
       rows: [
-        { t: "1.3bn", v: "Adults with no financial account at all" },
-        { t: "68%", v: "Of adults worldwide own a smartphone" },
-        { t: "~$900bn", v: "Moved in remittances every year" },
+        { t: "1.3bn", v: "adults, no financial account" },
+        { t: "68%", v: "of adults own a smartphone" },
+        { t: "6.36%", v: "to send $200 home" },
+        { t: "~$900bn", v: "remittances a year" },
       ],
     },
   },
   {
     kicker: "The solution",
-    head: "Send a link. That’s the whole thing.",
+    head: "Send a link. That’s it.",
     face: {
       kind: "flow",
       steps: [
-        {
-          t: "You send",
-          d: "Pick an amount, share the link anywhere. The money leaves your balance at once.",
-        },
-        {
-          t: "They open it",
-          d: "No app, no seed phrase. An account is made for them in five seconds, and Courier pays for it.",
-        },
-        {
-          t: "They keep it, or cash out",
-          d: "Hold it, pass it on, or withdraw through a licensed Stellar anchor.",
-        },
+        { t: "You send", d: "Pick an amount. Share the link." },
+        { t: "They open it", d: "No app. No seed phrase. Five seconds." },
+        { t: "They cash out", d: "Local currency, through a licensed anchor." },
       ],
     },
   },
   {
-    kicker: "And more than that",
-    head: "One link. Six things it can do.",
+    kicker: "And more",
+    head: "One link. Six things.",
     face: {
       kind: "grid",
       items: [
         "Send by link",
         "Send to a handle",
         "Private by default",
-        "Comes back if unclaimed",
+        "Comes back unclaimed",
         "Cash out locally",
         "Pass it onward",
       ],
@@ -106,20 +103,19 @@ const SLIDES: Slide[] = [
     face: {
       kind: "defs",
       rows: [
-        { t: "Claimable balances", v: "address value to a key that does not exist yet." },
-        { t: "Sponsored reserves", v: "create their account at zero balance." },
-        { t: "SEP-24 anchors", v: "one protocol for fiat out. The anchor does the KYC." },
-        { t: "No contract", v: "nothing to deploy, nothing to audit." },
+        { t: "Claimable balances", v: "pay a key that doesn’t exist." },
+        { t: "Sponsored reserves", v: "we fund their account." },
+        { t: "SEP-24 anchors", v: "fiat out, KYC by the anchor." },
+        { t: "No contract", v: "nothing to deploy or audit." },
       ],
     },
   },
   {
-    kicker: "Competition, honestly",
+    kicker: "Competition",
     face: {
       kind: "figure",
       figure: "$4.40",
-      caption:
-        "Lumenia’s lifetime volume across 109 transfers. Same architecture, Stellar mainnet, one solo builder. Its own roadmap says fiat is not started. That is the opening.",
+      caption: "Lumenia’s lifetime volume. 109 transfers. Fiat: not started.",
     },
   },
   {
@@ -127,8 +123,7 @@ const SLIDES: Slide[] = [
     face: {
       kind: "bars",
       figure: "1%",
-      caption:
-        "Charged to the sender, capped. Receiving is always free. The comparison is Western Union at 6.36%, not a free swap.",
+      caption: "From the sender. Receiving is free.",
       bars: [
         { h: 13, l: "$10k" },
         { h: 44, l: "$50k" },
@@ -138,38 +133,40 @@ const SLIDES: Slide[] = [
   },
   {
     kicker: "Opportunity",
-    head: "One consumer crypto payments company has really worked.",
+    head: "Félix hid the chain. It worked.",
     face: {
-      kind: "figure",
-      figure: "0",
-      unit: "wallets",
-      caption:
-        "Félix moved $8bn for 6 million people and was valued at $1.4bn. Its users never saw a seed phrase, an address or a token.",
+      kind: "rows",
+      rows: [
+        { t: "$8bn", v: "processed" },
+        { t: "6 million", v: "people" },
+        { t: "$1.4bn", v: "valuation, 2026" },
+        { t: "Zero wallets", v: "no seed phrase, no address" },
+      ],
     },
   },
   {
     kicker: "Stellar India Launchpad · 15–30 Dec",
-    head: "What ships in 15 days",
+    head: "Fifteen days. Mainnet on day 10.",
     face: {
       kind: "rows",
       rows: [
         { t: "Day 1–3", v: "Claim engine on testnet" },
-        { t: "Day 4–8", v: "The claim page, used unaided" },
-        { t: "Day 9–11", v: "Send flow and relayer caps" },
-        { t: "Day 12–13", v: "Mainnet, capped, real USDC" },
-        { t: "Day 14–15", v: "Anchor groundwork, proposal" },
+        { t: "Day 4–7", v: "The claim page" },
+        { t: "Day 8–9", v: "Send flow and relayer caps" },
+        { t: "Day 10–11", v: "Mainnet, capped, real USDC" },
+        { t: "Day 12–15", v: "Anchor groundwork, proposal" },
       ],
     },
   },
   {
     head: "Send money to anyone.",
-    face: { kind: "cover", lede: "Even if they have nothing at all." },
+    face: { kind: "cover", lede: "Even if they have nothing." },
   },
   {
     head: "courier.cash",
     face: {
       kind: "cover",
-      lede: "Stellar India Launchpad, Cohort 2. Built by a Stellar India Ambassador.",
+      lede: "Stellar India Launchpad, Cohort 2.",
       foot: "Open the full deck",
     },
   },
@@ -435,27 +432,36 @@ export default function PitchModal({ onDismiss }: Props) {
         aria-labelledby="pitch-title"
       >
         <div className="sheet-head">
-          <Image
-            className="mark mark-light"
-            src="/courier-mark-4k.png"
-            alt=""
-            width={3767}
-            height={4096}
-            sizes="24px"
-            style={{ height: 24, width: "auto" }}
-            priority
-          />
-          <Image
-            className="mark mark-dark"
-            src="/courier-mark-4k-white.png"
-            alt=""
-            width={3767}
-            height={4096}
-            sizes="24px"
-            style={{ height: 24, width: "auto" }}
-            priority
-          />
-          <span className="wordmark">Courier</span>
+          <div className="sheet-brand">
+            <Image
+              className="mark mark-light"
+              src="/courier-mark-4k.png"
+              alt=""
+              width={3767}
+              height={4096}
+              sizes="26px"
+              style={{ height: 26, width: "auto" }}
+              priority
+            />
+            <Image
+              className="mark mark-dark"
+              src="/courier-mark-4k-white.png"
+              alt=""
+              width={3767}
+              height={4096}
+              sizes="26px"
+              style={{ height: 26, width: "auto" }}
+              priority
+            />
+            <span className="wordmark">Courier</span>
+          </div>
+
+          {/* Three verbs at full strength in an otherwise grey line: the whole
+              product, read in one glance, without a list. */}
+          <p className="sheet-tag">
+            <b>Send</b>, <b>request</b> and <b>claim</b> money from anyone,
+            anywhere.
+          </p>
 
           {/* Dismissing here is the same act as the old "Skip for now": it
               records the pitch as seen, so the standing link under the card
@@ -472,7 +478,7 @@ export default function PitchModal({ onDismiss }: Props) {
         </div>
 
         <h2 id="pitch-title" className="sheet-title">
-          Send money to anyone, even if they have no wallet at all.
+          Money that reaches people, not addresses.
         </h2>
 
         <DeckStrip />

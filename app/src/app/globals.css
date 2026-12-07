@@ -41,9 +41,27 @@
   --dot-gap: 22px;
   --dot-ink: 7%;
 
-  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system,
+  /* ── the pairing ────────────────────────────────────────────────────
+     Two faces, swapped in this one place.
+
+     --font-display is Space Grotesk and carries every display line,
+     heading, label and — above all — every figure. Its numerals are wide
+     and flat-sided, which is what a product made almost entirely of
+     amounts needs; they are also even in width, so tabular-nums on top of
+     them holds a column still.
+
+     --font-sans is Plus Jakarta Sans and carries running copy, where the
+     only job is to be read without being noticed.
+     ──────────────────────────────────────────────────────────────────── */
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  /* height the bottom bar occupies; every page reserves this underneath
+     itself so nothing can hide behind it */
+  --bar-h: 54px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -131,8 +149,10 @@ textarea {
   color: inherit;
 }
 
-/* Every amount in the product uses these. */
+/* Every amount in the product uses these: the display face, held to one
+   advance width per digit so a figure never shifts as it changes. */
 .num {
+  font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
   letter-spacing: -0.01em;
@@ -143,13 +163,58 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+/* ── where the display face goes ────────────────────────────
+   Everything structural — the mark, headings, tabs, labels, keys,
+   buttons and every figure — is set in Space Grotesk. Running copy
+   (.hint, .sub, .dc-cap, .dc-lede, paragraphs) is left to the body
+   face, which is the whole point of having two. */
+.wordmark,
+.eyebrow,
+h1.title,
+.label,
+.tab,
+.tab-note,
+.badge,
+.btn,
+.chip,
+.padkey,
+.amount-currency,
+.amount-input,
+.amount-sizer,
+.amount-big,
+.amount-huge,
+.list-amount,
+.step-n,
+.step-t,
+.inline-input,
+.inline-select,
+.sheet-title,
+.sheet-tag,
+.deckcard-n,
+.dc-kicker,
+.dc-head,
+.dc-fig,
+.dc-rows dt,
+.dc-defs dt,
+.dc-grid li,
+.dc-n,
+.deck-count,
+.bottombar-link,
+.toast {
+  font-family: var(--font-display);
+}
+
 /* ── layout ─────────────────────────────────────────────── */
 
+/* The bottom bar is fixed, so every page reserves its height plus a gap
+   underneath itself. Nothing — not the keypad, not the action button —
+   ever ends up behind it. */
 .shell {
   width: 100%;
   max-width: 440px;
   margin: 0 auto;
-  padding: 18px 16px 64px;
+  padding: 18px 16px
+    calc(var(--bar-h) + 36px + env(safe-area-inset-bottom, 0px));
 }
 
 .shell-wide {
@@ -185,16 +250,16 @@ textarea {
   padding: 26px 0 22px;
 }
 
-/* ── theme switch, top right of the page ────────────────── */
+/* ── theme switch ───────────────────────────────────────── */
 
+/* Lives in the bottom bar now, at the right-hand end, so it flows in
+   place rather than being pinned to a corner. */
 .themepick {
-  position: absolute;
-  top: 22px;
-  right: 0;
+  flex: none;
   display: flex;
   gap: 1px;
   padding: 2px;
-  background: var(--card);
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
@@ -203,8 +268,8 @@ textarea {
   appearance: none;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 26px;
+  width: 27px;
+  height: 24px;
   border: 0;
   background: transparent;
   border-radius: var(--r-sm);
@@ -218,8 +283,11 @@ textarea {
   color: var(--ink);
 }
 
+/* The track is --paper and the pressed segment is --card, so the chosen
+   one reads as lifted out of the groove without any colour. */
 .themepick-b[aria-pressed="true"] {
-  background: var(--kraft-soft);
+  background: var(--card);
+  border: 1px solid var(--line);
   color: var(--ink);
 }
 
@@ -470,7 +538,9 @@ h1.title {
   line-height: 1.04;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
-  font-family: inherit;
+  /* the display face, not the body one: the hidden sizer span has to be set
+     in exactly what the input is set in or the $ drifts off the first digit */
+  font-family: var(--font-display);
 }
 
 .amount-input {
@@ -561,57 +631,93 @@ h1.title {
 
 /* ── the amount keypad ──────────────────────────────────── */
 
-/* Solid borders, not dashed: the chips above are the placeholders you tap,
-   these are keys you press. */
+/* ── the amount keypad ──────────────────────────────────────────────────
+   The primary input of the product, and it has to look like it. All of the
+   presence is scale, weight, contrast and spacing — there is no colour to
+   spend. Three things carry it:
+
+   · size — keys are the tallest controls on the screen bar the action;
+   · a resting surface — --card against the page's --paper, plus a 2px
+     bottom edge in --line, which reads as a key sitting proud of the sheet;
+   · a definite press — the key inverts to solid ink and drops onto its own
+     shadow, so you cannot miss which one you hit.
+
+   Borders are solid, not dashed: the chips above are placeholders you tap,
+   these are keys you press.
+   ─────────────────────────────────────────────────────────────────────── */
 .pad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
-  margin-top: 16px;
+  /* a wider gutter between rows than between columns: the four rows read as
+     rows, and the thumb has somewhere to land that is not a key */
+  gap: 10px 9px;
+  margin-top: 18px;
 }
 
 .padkey {
   appearance: none;
   display: grid;
   place-items: center;
-  min-height: 50px;
-  background: var(--field);
+  min-height: 58px;
+  background: var(--card);
   border: 1px solid var(--line);
+  /* the key's own edge: a hard 2px shelf, no blur, no colour */
+  box-shadow: 0 2px 0 var(--line);
   border-radius: var(--r-md);
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
   color: var(--ink);
   cursor: pointer;
   user-select: none;
-  transition: border-color 110ms ease, background 110ms ease, transform 60ms ease;
+  transition: border-color 110ms ease, background 110ms ease,
+    box-shadow 90ms ease, transform 70ms ease, color 90ms ease;
   -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 420px) {
+  .padkey {
+    min-height: 64px;
+    font-size: 27px;
+  }
 }
 
 .padkey:hover:not(:disabled) {
   border-color: var(--kraft);
+  box-shadow: 0 2px 0 var(--kraft);
 }
 
+/* Pressed: inverted and sunk onto its shelf. Unmistakable at a glance and
+   on a phone, where the finger covers the key itself. */
 .padkey:active:not(:disabled) {
-  background: var(--kraft-soft);
+  background: var(--ink);
   border-color: var(--ink);
-  transform: translateY(1px);
+  color: var(--ink-on-accent);
+  box-shadow: 0 0 0 var(--ink);
+  transform: translateY(2px);
 }
 
 .padkey:focus-visible {
   outline: 2px solid var(--ink);
-  outline-offset: -3px;
+  outline-offset: 2px;
 }
 
 .padkey:disabled {
   color: var(--muted);
-  opacity: 0.4;
+  background: var(--paper);
+  box-shadow: none;
+  opacity: 0.45;
   cursor: default;
 }
 
 .padkey-back {
   color: var(--muted);
+}
+
+.padkey-back:hover:not(:disabled) {
+  color: var(--ink);
 }
 
 .badge {
@@ -821,13 +927,16 @@ h1.title {
 
 /* ── the quiet options line under the amount ────────────── */
 
+/* Sits between the quick chips and the keypad. It has to hold one line at
+   375px or the keypad starts on a ragged edge, hence the tight gap and the
+   narrowed name field. */
 .options {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
   justify-content: center;
-  margin-top: 20px;
+  margin-top: 18px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -845,7 +954,7 @@ h1.title {
   font-weight: 650;
   color: var(--ink);
   padding: 2px 0;
-  width: 108px;
+  width: 92px;
 }
 
 .inline-input:focus {
@@ -1083,16 +1192,64 @@ h1.title {
   animation: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/* Wider on a desktop so the deck previews have room to be read rather than
+   glimpsed. The height budget is unchanged: the slider scrolls, the sheet
+   never does. */
+@media (min-width: 760px) {
+  .sheet {
+    max-width: 700px;
+    padding: 22px 24px 24px;
+  }
+}
+
+/* Centred masthead: mark and name on one line, then the one-line summary of
+   what the product does, with the close button pinned to the corner so it
+   takes no part in the centring. */
 .sheet-head {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 2px 34px 0;
+}
+
+.sheet-brand {
   display: flex;
   align-items: center;
   gap: 9px;
-  flex: none;
+}
+
+/* Grey sentence, three ink verbs. The emphasis is the message: the reader
+   takes send / request / claim out of it without reading the rest. */
+.sheet-tag {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+  color: var(--muted);
+  text-wrap: balance;
+}
+
+.sheet-tag b {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+@media (min-width: 760px) {
+  .sheet-tag {
+    font-size: 14.5px;
+  }
 }
 
 .sheet-x {
   appearance: none;
-  margin-left: auto;
+  position: absolute;
+  top: 0;
+  right: 0;
   display: grid;
   place-items: center;
   width: 30px;
@@ -1118,19 +1275,23 @@ h1.title {
   outline-offset: 1px;
 }
 
+/* Centred, because everything above it is: a left-aligned headline under a
+   centred masthead reads as a different block of a different page. */
 .sheet-title {
-  margin: 13px 0 0;
+  margin: 14px 0 0;
   flex: none;
-  font-size: 18.5px;
+  text-align: center;
+  font-size: 21px;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.25;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
   text-wrap: balance;
 }
 
-@media (min-width: 520px) {
+@media (min-width: 760px) {
   .sheet-title {
-    font-size: 21px;
+    font-size: 27px;
+    margin-top: 18px;
   }
 }
 
@@ -1145,6 +1306,12 @@ h1.title {
   margin-top: 16px;
   min-width: 0;
   flex: none;
+}
+
+@media (min-width: 760px) {
+  .deck {
+    margin-top: 20px;
+  }
 }
 
 .deck-track {
@@ -1171,8 +1338,9 @@ h1.title {
   scroll-snap-align: start;
   /* Every card is the same height, and that height is what keeps the whole
      sheet inside a short phone viewport. Raising it means re-checking the
-     budget at 375 x 667. */
-  height: clamp(240px, 36dvh, 272px);
+     budget at 375 x 667: at that size the sheet measures 592px against a
+     635px allowance, so there is ~43px of slack and no more. */
+  height: clamp(246px, 42dvh, 300px);
   display: flex;
   flex-direction: column;
   padding: 15px 16px 14px;
@@ -1459,6 +1627,80 @@ h1.title {
   background: var(--kraft);
 }
 
+/* ── the previews, scaled to the wider sheet ─────────────────────────────
+   Container-level scaling only: the sheet is 700px on a desktop, so a card
+   tuned for a 408px phone column leaves its type stranded. Nothing here
+   changes what a card says — only how big it is said. The deck content is
+   being rebuilt separately; re-check these numbers when it lands.
+   ──────────────────────────────────────────────────────────────────────── */
+@media (min-width: 760px) {
+  .deckcard {
+    height: clamp(286px, 42dvh, 344px);
+    padding: 24px 28px 22px;
+    /* With this much height, a short card top-aligned reads as half empty.
+       Centring the block makes the space deliberate — the card holds its
+       one idea in the middle of the frame, which is what a slide does. */
+    justify-content: center;
+  }
+
+  .deckcard-n {
+    top: 18px;
+    right: 22px;
+    font-size: 11px;
+  }
+
+  .dc-kicker {
+    font-size: 10.5px;
+    margin-bottom: 9px;
+  }
+
+  .dc-head {
+    font-size: 19px;
+    margin-bottom: 14px;
+    max-width: 34ch;
+  }
+
+  .deckcard-cover .dc-head {
+    font-size: 32px;
+    max-width: 18ch;
+  }
+
+  .dc-lede {
+    font-size: 15px;
+    max-width: 32ch;
+  }
+
+  .dc-fig {
+    font-size: 58px;
+    margin-bottom: 12px;
+  }
+
+  .dc-fig-sm {
+    font-size: 40px;
+  }
+
+  .dc-cap,
+  .dc-flow li,
+  .dc-defs > div {
+    font-size: 13px;
+    max-width: 62ch;
+  }
+
+  .dc-rows dd,
+  .dc-grid li {
+    font-size: 12.5px;
+  }
+
+  .dc-rows dt {
+    flex-basis: 100px;
+    font-size: 14px;
+  }
+
+  .dc-barwrap {
+    height: 124px;
+  }
+}
+
 .deck-bar {
   display: flex;
   align-items: center;
@@ -1642,10 +1884,106 @@ h1.title {
   text-align: center;
 }
 
+/* ── the bottom bar ─────────────────────────────────────────────────────
+   Pinned to the bottom on every surface. The row of dots along its top
+   edge is the page's own background grid at full strength, straddling the
+   hairline so the bar reads as a perforated tear-off strip of the same
+   paper — the same motif as .perf inside the cards.
+   ─────────────────────────────────────────────────────────────────────── */
+
+.bottombar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--bar-h);
+  padding: 7px 14px calc(7px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--line);
+}
+
+.bottombar-perf {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3px;
+  height: 6px;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle at 1.5px 1.5px,
+    color-mix(in srgb, var(--ink) 30%, transparent) 1.5px,
+    transparent 0
+  );
+  background-size: var(--dot-gap) 6px;
+}
+
+.bottombar-links {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.bottombar-link {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--muted);
+  padding: 6px 7px;
+  border-radius: var(--r-sm);
+  transition: color 120ms ease, background 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a.bottombar-link:hover {
+  color: var(--ink);
+  background: var(--kraft-soft);
+}
+
+a.bottombar-link:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* The pages that do not exist yet: present, legible, plainly not live. */
+.bottombar-link.is-todo {
+  color: color-mix(in srgb, var(--muted) 72%, transparent);
+  cursor: default;
+}
+
+.bottombar .themepick {
+  margin-left: auto;
+}
+
+@media (min-width: 520px) {
+  .bottombar {
+    gap: 14px;
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .bottombar-links {
+    gap: 3px;
+  }
+
+  .bottombar-link {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+}
+
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  bottom: calc(var(--bar-h) + 18px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   background: var(--ink);
   color: var(--ink-on-accent);
