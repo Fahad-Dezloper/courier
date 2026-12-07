@@ -1,0 +1,33 @@
+# Secrets — never commit. The relayer and sender keys live here.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets.json
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+
+# Local run artefacts
+.vercel
+coverage/
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
