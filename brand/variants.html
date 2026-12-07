@@ -3,117 +3,96 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Courier — Logo variants</title>
+<title>Courier — Brand assets</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --paper:#FAF8F3; --card:#FFFDF8; --ink:#1A1917; --muted:#78746C; --line:#E5E0D6;
-    --kraft:#D9CDB8; --stamp:#B23A2E; --delivered:#2F7D4F; --amber:#C06A1E; --blue:#1C4E80;
-  }
+  :root{--paper:#fff;--ink:#000;--muted:#6b6b6b;--line:#e4e4e2;--grey:#f4f4f2}
   *{box-sizing:border-box}
   body{margin:0;background:var(--paper);color:var(--ink);
     font:15px/1.55 Figtree,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-  .wrap{max-width:1040px;margin:0 auto;padding:44px 20px 90px}
-  h1{font-size:34px;font-weight:800;letter-spacing:-.04em;margin:0 0 8px}
-  .lede{color:var(--muted);margin:0 0 6px;max-width:60ch}
+  .wrap{max-width:1000px;margin:0 auto;padding:44px 20px 90px}
+  h1{font-size:32px;font-weight:800;letter-spacing:-.04em;margin:0 0 8px}
+  .lede{color:var(--muted);margin:0;max-width:62ch}
   h2{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);
-    font-weight:700;margin:48px 0 16px;padding-top:20px;border-top:1px solid var(--line)}
-  .note{font-size:13px;color:var(--muted);line-height:1.45;margin:10px 0 0}
+    font-weight:700;margin:46px 0 16px;padding-top:20px;border-top:1px solid var(--line)}
+  .note{font-size:13px;color:var(--muted);line-height:1.5;margin:12px 0 0;max-width:70ch}
+  .note b{color:var(--ink)}
+  code{font:12.5px ui-monospace,Menlo,monospace;background:var(--grey);border:1px solid var(--line);
+    border-radius:4px;padding:1px 6px}
 
-  .row{display:flex;flex-wrap:wrap;gap:14px}
-  .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;
-    padding:24px;display:flex;flex-direction:column;align-items:center;gap:12px;min-width:150px;flex:1}
-  .tile .cap{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .mark{width:72px;height:72px;display:block}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+  .tile{border:1px solid var(--line);border-radius:6px;padding:28px;
+    display:flex;flex-direction:column;align-items:center;gap:14px}
+  .tile img{display:block;height:92px;width:auto}
+  .cap{font-size:12px;color:var(--muted);text-align:center;line-height:1.4}
+  .dark{background:var(--ink);border-color:var(--ink)} .dark .cap{color:#9a9a9a}
+  .grey{background:var(--grey)}
+  .checker{background-image:linear-gradient(45deg,#e9e9e7 25%,transparent 25%),
+    linear-gradient(-45deg,#e9e9e7 25%,transparent 25%),
+    linear-gradient(45deg,transparent 75%,#e9e9e7 75%),
+    linear-gradient(-45deg,transparent 75%,#e9e9e7 75%);
+    background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
 
-  /* lockups */
-  .lock{display:flex;align-items:center;gap:14px}
-  .lock .mark{width:46px;height:46px}
-  .lock .wm{font-size:38px;font-weight:800;letter-spacing:-.05em;line-height:1}
-  .lockv{display:flex;flex-direction:column;align-items:center;gap:14px}
-  .lockv .mark{width:86px;height:86px}
-  .lockv .wm{font-size:30px;font-weight:800;letter-spacing:-.05em}
-
-  /* size ladder */
-  .sizes{display:flex;align-items:flex-end;gap:26px;flex-wrap:wrap}
+  .sizes{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap}
   .sizes figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:9px}
   .sizes figcaption{font-size:11px;color:var(--muted)}
-
-  /* backgrounds */
-  .bgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:14px}
-  .bg{border-radius:14px;padding:30px;display:flex;flex-direction:column;align-items:center;gap:12px;
-    border:1px solid transparent}
-  .bg .cap{font-size:12px;opacity:.75}
-  .bg .mark{width:64px;height:64px}
+  .sizes img{display:block;width:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+  td,th{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="courier" viewBox="0 0 256 256">
-    <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M113.75 27.7A30 30 0 0 1 142.25 27.7L212.25 65.5A30 30 0 0 1 228 91.89L228 164.11A30 30 0 0 1 212.25 190.5L142.25 228.3A30 30 0 0 1 113.75 228.3L43.75 190.5A30 30 0 0 1 28 164.11L28 91.89A30 30 0 0 1 43.75 65.5Z M141.25 179.64A20 20 0 0 0 171.96 198.11L202.92 178.31A20 20 0 0 0 212.09 163.09L214.75 130.36A20 20 0 0 0 184.04 111.89L153.08 131.69A20 20 0 0 0 143.91 146.91Z M153.67 38.54A4.9 4.9 0 0 1 158.33 38.54L165.02 42.15A4.9 4.9 0 0 1 165.02 50.77L77.05 98.27A2.23 2.23 0 0 1 73.97 95.34L73.98 95.34A3.68 3.68 0 0 1 70.14 90.1L65.47 90.75A2.08 2.08 0 0 1 64.2 86.85Z M180.67 54.2A7 7 0 0 1 187.33 54.2L192.5 56.99A5.22 5.22 0 0 1 192.5 66.17L114.33 108.38A7 7 0 0 1 107.67 108.38L102.5 105.59A5.22 5.22 0 0 1 102.5 96.41Z"/>
-  </symbol>
-</svg>
-
 <div class="wrap">
-  <h1>Courier logo</h1>
-  <p class="lede">One path, drawn by construction on a 256 grid. Colour is <code>currentColor</code>, so every variant below is CSS rather than a separate file.</p>
-  <p class="note"><b>The cutouts are true knockouts</b>, not white shapes. The tape bands and the front face let the background through, so the mark sits correctly on any colour. That is why it still reads on the dark and coloured tiles further down.</p>
+  <h1>Courier brand assets</h1>
+  <p class="lede">The mark, cut from the source artwork with a true alpha channel. Black and white only for now; colour comes later once the platform design settles.</p>
 
-  <h2>Colour variants</h2>
+  <h2>The mark</h2>
   <div class="row">
-    <div class="tile"><svg class="mark" style="color:var(--ink)"><use href="#courier"/></svg><span class="cap">Ink · #1A1917</span></div>
-    <div class="tile"><svg class="mark" style="color:var(--stamp)"><use href="#courier"/></svg><span class="cap">Stamp · #B23A2E</span></div>
-    <div class="tile"><svg class="mark" style="color:var(--delivered)"><use href="#courier"/></svg><span class="cap">Delivered · #2F7D4F</span></div>
-    <div class="tile"><svg class="mark" style="color:var(--amber)"><use href="#courier"/></svg><span class="cap">Amber · #C06A1E</span></div>
-    <div class="tile"><svg class="mark" style="color:var(--blue)"><use href="#courier"/></svg><span class="cap">Blue · #1C4E80</span></div>
-    <div class="tile"><svg class="mark" style="color:var(--kraft)"><use href="#courier"/></svg><span class="cap">Kraft · #D9CDB8</span></div>
+    <div class="tile checker"><img src="courier-mark-4k.png" alt="Courier mark, black"><span class="cap">Black on transparent<br>3767 &times; 4096</span></div>
+    <div class="tile dark"><img src="courier-mark-4k-white.png" alt="Courier mark, white"><span class="cap">White on dark<br>3767 &times; 4096</span></div>
+    <div class="tile grey"><img src="courier-mark-4k.png" alt="Courier mark on grey"><span class="cap">On a light surface</span></div>
   </div>
+  <p class="note"><b>The cutouts are genuinely transparent</b>, not white. The chequerboard tile above shows the background passing through the tape bands and the front face, which is why the mark sits correctly on any surface rather than only on white.</p>
 
-  <h2>On backgrounds</h2>
-  <div class="bgs">
-    <div class="bg" style="background:var(--paper);border-color:var(--line);color:var(--ink)">
-      <svg class="mark"><use href="#courier"/></svg><span class="cap">Paper</span></div>
-    <div class="bg" style="background:var(--ink);color:var(--paper)">
-      <svg class="mark"><use href="#courier"/></svg><span class="cap">Ink</span></div>
-    <div class="bg" style="background:var(--kraft);color:var(--ink)">
-      <svg class="mark"><use href="#courier"/></svg><span class="cap">Kraft</span></div>
-    <div class="bg" style="background:var(--stamp);color:#FFFDF8">
-      <svg class="mark"><use href="#courier"/></svg><span class="cap">Stamp</span></div>
-    <div class="bg" style="background:var(--delivered);color:#FFFDF8">
-      <svg class="mark"><use href="#courier"/></svg><span class="cap">Delivered</span></div>
-  </div>
-
-  <h2>Lockups</h2>
+  <h2>Full lockup</h2>
   <div class="row">
-    <div class="tile" style="padding:34px">
-      <div class="lock"><svg class="mark"><use href="#courier"/></svg><span class="wm">courier.cash</span></div>
-      <span class="cap">Horizontal · default</span>
-    </div>
-    <div class="tile" style="padding:34px">
-      <div class="lockv"><svg class="mark"><use href="#courier"/></svg><span class="wm">courier.cash</span></div>
-      <span class="cap">Stacked · square formats</span>
-    </div>
+    <div class="tile checker" style="padding:34px"><img src="courier-logo-4k.png" alt="courier.cash lockup" style="height:118px"><span class="cap">Black &middot; 4096 &times; 3766</span></div>
+    <div class="tile dark" style="padding:34px"><img src="courier-logo-4k-white.png" alt="courier.cash lockup, white" style="height:118px"><span class="cap">White &middot; 4096 &times; 3766</span></div>
   </div>
-  <p class="note">Wordmark is Figtree 800 at <code>-0.05em</code> tracking, set lowercase. The mark's height matches the cap height of the wordmark in the horizontal lockup, with a gap of roughly one third the mark width.</p>
 
   <h2>Size ladder</h2>
   <div class="sizes">
-    <figure><svg class="mark" style="width:64px;height:64px"><use href="#courier"/></svg><figcaption>64</figcaption></figure>
-    <figure><svg class="mark" style="width:48px;height:48px"><use href="#courier"/></svg><figcaption>48</figcaption></figure>
-    <figure><svg class="mark" style="width:32px;height:32px"><use href="#courier"/></svg><figcaption>32</figcaption></figure>
-    <figure><svg class="mark" style="width:24px;height:24px"><use href="#courier"/></svg><figcaption>24</figcaption></figure>
-    <figure><svg class="mark" style="width:20px;height:20px"><use href="#courier"/></svg><figcaption>20</figcaption></figure>
-    <figure><svg class="mark" style="width:16px;height:16px"><use href="#courier"/></svg><figcaption>16 · favicon</figcaption></figure>
+    <figure><img src="courier-mark-512.png" style="height:64px" alt=""><figcaption>64</figcaption></figure>
+    <figure><img src="courier-mark-512.png" style="height:48px" alt=""><figcaption>48</figcaption></figure>
+    <figure><img src="courier-mark-512.png" style="height:32px" alt=""><figcaption>32</figcaption></figure>
+    <figure><img src="courier-mark-512.png" style="height:24px" alt=""><figcaption>24</figcaption></figure>
+    <figure><img src="favicon-64.png" style="height:16px" alt=""><figcaption>16 &middot; favicon</figcaption></figure>
   </div>
-  <p class="note">It holds down to 16, which is the favicon test. Below that the tape bands close up and it reads as a plain hexagon, so do not go smaller.</p>
+
+  <h2>Files</h2>
+  <table>
+    <tr><th>File</th><th>Size</th><th>Use</th></tr>
+    <tr><td><code>courier-mark-4k.png</code></td><td>3767 &times; 4096</td><td>The mark, black. Master.</td></tr>
+    <tr><td><code>courier-mark-4k-white.png</code></td><td>3767 &times; 4096</td><td>The mark, white, for dark surfaces.</td></tr>
+    <tr><td><code>courier-logo-4k.png</code></td><td>4096 &times; 3766</td><td>Mark plus wordmark, black.</td></tr>
+    <tr><td><code>courier-logo-4k-white.png</code></td><td>4096 &times; 3766</td><td>Mark plus wordmark, white.</td></tr>
+    <tr><td><code>courier-mark-512.png</code></td><td>471 &times; 512</td><td>App and interface use.</td></tr>
+    <tr><td><code>favicon-64.png</code></td><td>59 &times; 64</td><td>Favicon.</td></tr>
+  </table>
 
   <h2>Rules</h2>
   <p class="note">
-    Clear space on all sides is half the mark's width. Never recolour the cutouts, never add a stroke,
-    never place it on a busy photograph, and never stretch it: the isometric angles are what make it
-    read as a parcel rather than a hexagon. One colour only, always flat, no gradients.
+    Clear space on every side is half the mark's width. Never recolour the cutouts, never add a
+    stroke or shadow, never stretch it: the isometric angles are what make it read as a parcel
+    rather than a hexagon. One flat colour only.
+  </p>
+  <p class="note">
+    <b>Still to do:</b> these are rasters cut from the source artwork. A proper vector redraw is
+    worth doing before anything goes to print or needs arbitrary colours, since a PNG cannot be
+    recoloured with <code>currentColor</code>. For screen use at these resolutions it is not urgent.
   </p>
 </div>
 </body>
