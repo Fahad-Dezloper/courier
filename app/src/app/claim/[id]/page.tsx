@@ -11,7 +11,7 @@ import {
   type ClaimFundsResult,
   type GetClaimStatusResult,
 } from "@/lib/courier";
-import { explorerTx, money, relative } from "@/lib/format";
+import { explorerAccount, explorerTx, money, relative } from "@/lib/format";
 
 type Screen =
   | { kind: "loading" }
@@ -76,7 +76,7 @@ export default function ClaimPage() {
       const code = e instanceof CourierError ? e.code : "network";
       if (code === "bad_passphrase") {
         setProblem(
-          "That passphrase does not match. Check the message it came in. It is three short words.",
+          "That passphrase does not match. Check the message it came in. It is four short words, joined by hyphens.",
         );
       } else if (code === "already_claimed") {
         setScreen({ kind: "taken", status: screen.status });
@@ -87,8 +87,12 @@ export default function ClaimPage() {
       } else if (code === "not_found") {
         setScreen({ kind: "missing" });
       } else {
+        // insufficient_funds, rate_limited and the rest arrive with a sentence
+        // the engine wrote for a stranger; it beats a house message.
         setProblem(
-          "We could not finish that just now. Nothing was taken. Please try again.",
+          e instanceof CourierError && e.message && e.message !== e.code
+            ? e.message
+            : "We could not finish that just now. Nothing was taken. Please try again.",
         );
       }
     } finally {
@@ -103,6 +107,11 @@ export default function ClaimPage() {
           <Envelope size={21} />
         </span>
         <span className="wordmark">Courier</span>
+        {/* A recipient is owed the truth about which network this is before
+            they decide the money is theirs. */}
+        <span className="badge" style={{ marginLeft: "auto" }}>
+          Stellar testnet
+        </span>
       </header>
 
       {screen.kind === "loading" ? <Loading /> : null}
@@ -116,7 +125,7 @@ export default function ClaimPage() {
               {money(screen.status.amount)}
             </div>
             <p className="sub" style={{ marginTop: 0 }}>
-              US dollars, yours to keep
+              Stellar testnet XLM, yours to keep
             </p>
 
             <div style={{ marginTop: 26, textAlign: "left" }}>
@@ -134,7 +143,7 @@ export default function ClaimPage() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter") onClaim();
                 }}
-                placeholder="three short words"
+                placeholder="four short words"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -196,14 +205,24 @@ export default function ClaimPage() {
           <hr className="perf" />
 
           <div style={{ textAlign: "left" }}>
-            <p className="eyebrow">What you can do with it</p>
+            <p className="eyebrow">What just happened</p>
             <ul
               className="hint"
               style={{ margin: "10px 0 0", paddingLeft: 18, lineHeight: 1.6 }}
             >
-              <li>Leave it here. It does not expire now that it is yours.</li>
-              <li>Pass it on to someone else as a new link.</li>
-              <li>Turn it into local money through a cash-out partner.</li>
+              <li>
+                A Stellar account was created for you, in the same transaction
+                that paid you. You had nothing before it, not even the fee.
+              </li>
+              <li>
+                Courier covered the account&rsquo;s reserve and the fee. You
+                were never asked for either.
+              </li>
+              <li>
+                This is <strong>Stellar testnet</strong>, so the XLM is test
+                money with no value. The account, the transaction and the
+                mechanism are real.
+              </li>
             </ul>
           </div>
 
@@ -222,8 +241,23 @@ export default function ClaimPage() {
             <summary className="eyebrow" style={{ cursor: "pointer" }}>
               Technical details
             </summary>
-            <p className="hint mono" style={{ marginTop: 10, wordBreak: "break-all" }}>
-              {screen.result.recipientPublicKey}
+            <p className="hint" style={{ marginTop: 10 }}>
+              Your new account, which did not exist on the ledger before you
+              pressed the button:
+            </p>
+            <p className="hint mono" style={{ marginTop: 6, wordBreak: "break-all" }}>
+              <a
+                href={explorerAccount(screen.result.recipientPublicKey)}
+                target="_blank"
+                rel="noreferrer noopener"
+                style={{ textDecoration: "underline", textUnderlineOffset: 3 }}
+              >
+                {screen.result.recipientPublicKey}
+              </a>
+            </p>
+            <p className="hint" style={{ marginTop: 8 }}>
+              Its key is derived from this link and your passphrase together,
+              so nobody holding only one of them can reach it.
             </p>
           </details>
         </section>

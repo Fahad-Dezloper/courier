@@ -1056,6 +1056,10 @@ h1.title {
   white-space: nowrap;
 }
 
+/* The passphrase never truncates. It went from three words to four when the
+   engine landed (four words from a 512-word list is what makes a stolen link
+   useless on its own), and at that length an ellipsis on a phone would hide
+   the end of the key. It wraps at its hyphens instead. */
 .copyrow-pass {
   flex: 1;
   min-width: 0;
@@ -1063,9 +1067,9 @@ h1.title {
   font-size: 17px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 
 .copyrow .btn-sm {

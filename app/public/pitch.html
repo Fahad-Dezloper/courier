@@ -421,8 +421,9 @@
 <!-- 11 QR -->
 <section class="s ctr" style="min-height:clamp(330px,52vh,540px)">
   <div id="qr"><div class="fb">courier.cash</div></div>
-  <p class="dom">courier.cash</p>
-  <p class="foot">Stellar India Launchpad, Cohort 2</p>
+  <p class="dom">Scan it. Get paid.</p>
+  <p class="foot">Three testnet XLM, sent to a key that does not exist until you collect it.
+    Real ledger, real mechanism, play money. &middot; courier.cash</p>
 </section>
 
 </div>
@@ -433,7 +434,9 @@
   try{
     if (typeof qrcode === 'function'){
       var q = qrcode(0, 'M');
-      q.addData('https://courier.cash');
+      /* the faucet, not the home page: scanning this mints a real claimable
+         balance on testnet and walks the scanner through collecting it */
+      q.addData('https://courier.cash/try');
       q.make();
       document.getElementById('qr').innerHTML = q.createSvgTag({cellSize:4, margin:0, scalable:true});
     }

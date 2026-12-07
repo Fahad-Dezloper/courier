@@ -41,23 +41,39 @@ Signed by the relayer and by the recipient key that the claim link carries.
 
 ```
 courier/
-  stellar/   Transaction engine. Creates, claims and reclaims. Runs against testnet.
-  app/       The product. Two screens: send, and claim.
+  stellar/   Reference transaction engine. Creates, claims and reclaims against testnet.
+  app/       The product. Three screens: send, claim, and /try — plus the server-side
+             port of the engine it actually runs on. See app/README.md.
 ```
 
 There is deliberately **no landing page** — you arrive directly in the product, with a
 first-run modal explaining the three steps on top of it.
 
+`app/` does not import `stellar/`: Vercel deploys with Root Directory `app`, so the
+engine is ported into `app/src/server/stellar.ts`. Change the mechanic in both.
+
+## Try it yourself
+
+`/try` is a faucet that runs through the real product. Landing on it creates a fresh
+claimable balance out of Courier's testnet float and walks you through the recipient
+flow with it. Capped per visitor and per day, with the relayer's spendable balance as
+the backstop.
+
 ## Status
 
-Testnet. Not audited. Not for real money yet.
+Testnet, native XLM. Not audited. Not for real money yet.
 
 ## Security notes
 
-- The claim link and its passphrase are **separate**. A leaked URL on its own is not a loss.
-- Sponsoring reserves and fees for strangers is a drainable surface; the relayer carries
-  rate limits and spend caps.
-- `.env` is git-ignored. Never commit a relayer secret.
+- The claim link and its passphrase are **separate**, and not merely checked separately:
+  the recipient's Stellar account is derived from both halves together with scrypt, the
+  link half riding in the URL fragment so it never reaches a server log. A leaked link
+  alone cannot claim, and a leaked passphrase alone cannot claim. Full derivation in
+  `app/src/server/derive.ts`.
+- Sponsoring reserves and fees for strangers is a drainable surface; the public endpoints
+  carry per-IP caps, a global daily cap, and a float floor read off the ledger.
+- `.env` is git-ignored. Never commit a relayer secret, and never give a Stellar
+  environment variable a `NEXT_PUBLIC_` prefix.
 
 ## Licence
 

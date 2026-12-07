@@ -7,20 +7,24 @@
     "build": "next build",
     "start": "next start --port 3300",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "setup:testnet": "node scripts/setup-testnet.mjs",
+    "float": "node scripts/float.mjs",
+    "e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0",
+    "next": "15.5.29",
     "react": "19.1.0",
-    "react-dom": "19.1.0",
-    "next": "15.5.29"
+    "react-dom": "19.1.0"
   },
   "devDependencies": {
-    "typescript": "^5",
+    "@eslint/eslintrc": "^3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
-    "@eslint/eslintrc": "^3"
+    "typescript": "^5"
   }
 }

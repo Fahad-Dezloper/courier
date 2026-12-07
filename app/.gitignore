@@ -16,6 +16,9 @@
 # next.js
 /.next/
 /out/
+# NEXT_DIST_DIR=.next-build npm run build, for checking a production build
+# without corrupting a running dev server's .next
+/.next-build/
 
 # production
 /build
@@ -30,8 +33,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files — the relayer and sender secrets live in .env, never commit it.
+# .env.example carries the variable names only and is meant to be committed.
 .env*
+!.env.example
 
 # vercel
 .vercel

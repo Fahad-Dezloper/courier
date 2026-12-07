@@ -15,6 +15,8 @@ const eslintConfig = [
     ignores: [
       "node_modules/**",
       ".next/**",
+      // NEXT_DIST_DIR=.next-build npm run build — see next.config.ts
+      ".next-build/**",
       "out/**",
       "build/**",
       "next-env.d.ts",

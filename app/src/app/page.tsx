@@ -20,7 +20,7 @@ import {
   setSenderLabel,
   type CreateClaimResult,
 } from "@/lib/courier";
-import { copyText, money, moneyShort, shortId } from "@/lib/format";
+import { copyText, explorerTx, money, moneyShort, shortId } from "@/lib/format";
 
 const QUICK = [5, 10, 25, 100];
 
@@ -116,10 +116,13 @@ export default function SendPage() {
       setCreated(result);
       setCreatedAmount(numeric);
     } catch (e) {
+      // The engine's refusals are written in sentences a stranger can read
+      // (the float is empty, the cap is reached, the amount is too large), so
+      // they are shown as they are rather than flattened into one message.
       setError(
-        e instanceof CourierError
-          ? "That did not go through. Nothing left your balance. Try again."
-          : "Something went wrong. Nothing left your balance.",
+        e instanceof CourierError && e.message && e.message !== e.code
+          ? e.message
+          : "That did not go through. Nothing left your balance. Try again.",
       );
     } finally {
       setSending(false);
@@ -211,16 +214,18 @@ export default function SendPage() {
               </h1>
               <p className="sub">
                 Send both lines to whoever you like. They need nothing else.
+                This is Stellar testnet, so the XLM is test money. The
+                transaction is real.
               </p>
 
               <div className="stack" style={{ marginTop: 20 }}>
                 <CopyRow
                   label="Link"
                   value={created.claimUrl}
-                  display={created.claimUrl.replace(
-                    created.balanceId,
-                    shortId(created.balanceId, 10, 6),
-                  )}
+                  /* The real link now carries half the key after the #, which
+                     is 43 characters of base64 nobody needs to look at. Copy
+                     takes the whole thing; the row shows the shape of it. */
+                  display={`…/claim/${shortId(created.balanceId, 8, 6)}#…`}
                   onCopied={() => say("Link copied")}
                 />
                 <CopyRow
@@ -245,6 +250,17 @@ export default function SendPage() {
                 </span>
                 The passphrase is not part of the link, so a link on its own is
                 not enough to take the money.
+              </p>
+
+              <p className="hint" style={{ marginTop: 10 }}>
+                <a
+                  href={explorerTx(created.txHash)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  style={{ textDecoration: "underline", textUnderlineOffset: 3 }}
+                >
+                  The transaction that locked it
+                </a>
               </p>
 
               <hr className="perf" />
@@ -331,11 +347,9 @@ export default function SendPage() {
                 </div>
               )}
 
-              {/* amount */}
+              {/* amount — XLM, not dollars: this build settles in native XLM
+                  on Stellar testnet, and the sigil has to say so. */}
               <div className="amount-field" data-filled={amount.length > 0}>
-                <span className="amount-currency" aria-hidden="true">
-                  $
-                </span>
                 <input
                   className="amount-input"
                   /* "none" keeps the hardware keyboard working while leaving
@@ -349,11 +363,14 @@ export default function SendPage() {
                     if (e.key === "Enter") onSend();
                   }}
                   placeholder="0"
-                  aria-label="Amount to send in US dollars"
+                  aria-label="Amount to send, in testnet XLM"
                   style={{ width: inputWidth }}
                 />
                 <span className="amount-sizer" ref={sizerRef} aria-hidden="true">
                   {amount || "0"}
+                </span>
+                <span className="amount-currency" aria-hidden="true">
+                  XLM
                 </span>
               </div>
 
@@ -366,7 +383,7 @@ export default function SendPage() {
                     aria-pressed={amount === String(q)}
                     onClick={() => onAmountChange(String(q))}
                   >
-                    ${q}
+                    {q}
                   </button>
                 ))}
               </div>
