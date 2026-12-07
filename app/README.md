@@ -35,16 +35,24 @@ swish.cash does.
 
 ### `/` — Send
 
-Enter an amount, press send, get back a claim link **and a separate
-passphrase**. The passphrase is deliberately not part of the URL, so a leaked
-link on its own is not a loss. Below the composer is the list of links you have
-created with their state (Waiting / Claimed / Returned / Expired) and a
-**Reclaim** button once a link has expired.
+The mark, then one box, then a link to the pitch. Inside the box, tabs choose
+how you send: **Link** (the working path) and **X** (a handle, not switched on
+yet, but the tab and its field are real). Enter an amount, press **Get
+started**, get back a claim link **and a separate passphrase**. The passphrase
+is deliberately not part of the URL, so a leaked link on its own is not a loss.
 
-A first-run modal sits on top of the live product and explains the three steps.
-It is dismissible and remembered in `localStorage` under
-`courier.seenIntro.v1`. Every `localStorage` access in this app is wrapped in
-`try/catch`, because it throws outright in some private-browsing modes.
+There is no history on this screen and no demo controls in the UI.
+
+The pitch modal opens on arrival, before the visitor touches the product, and
+is remembered in `localStorage` under `courier.seenPitch.v1`. Every
+`localStorage` access in this app is wrapped in `try/catch`, because it throws
+outright in some private-browsing modes. Once it has been dismissed, the
+standing pitch link under the box takes on a dashed, raised treatment so a
+visitor who skipped it still notices it.
+
+`PITCH_HREF` in `src/components/PitchModal.tsx` is the single place the deck is
+linked from. It points at `/pitch` and carries a TODO: swap it for the hosted
+deck.
 
 ### `/claim/[id]` — Claim
 
@@ -75,7 +83,8 @@ differently:
 `expired` · `not_expired_yet` · `network`
 
 The mock also exports a few conveniences the real implementation can keep or
-stub: `listSentLinks()`, `buildClaimUrl()`, `getSenderLabel()` /
+stub: `listSentLinks()` (no longer rendered anywhere), `buildClaimUrl()`,
+`getSenderLabel()` /
 `setSenderLabel()`, and a `mock` object (`forceError`, `seed`,
 `addExpiredSentLink`, `reset`). Nothing on a happy path depends on `mock`.
 
@@ -86,27 +95,44 @@ has 400–1100 ms of artificial latency.
 
 ### Exercising the error states
 
-Open **Demo controls** at the bottom of `/`. It carries a link to every
-claim-screen state, a **Fail every call** toggle (sticky, so React's
-development double-invoke cannot swallow it), **Add expired link** to exercise
-Reclaim without waiting a day, and **Clear links**.
+The demo controls are gone from the UI, but the seeded links are still there.
+Open them directly:
 
-The passphrase for every demo link is `amber-lantern-24`.
+```
+/claim/demo-waiting   /claim/demo-claimed   /claim/demo-expired
+/claim/demo-returned  /claim/demo-missing-link
+```
+
+The passphrase for every demo link is `amber-lantern-24`. `mock.forceError`,
+`mock.addExpiredSentLink` and `mock.reset` are still exported from
+`src/lib/courier.ts` for use from the console.
 
 ## Theme
 
-Postal and paper, warm rather than clinical. Every colour is a custom property
-on `:root` in `src/app/globals.css`, so the product retunes from one block:
+**Monochrome: black, white and grey only.** Every colour is a custom property
+on `:root` in `src/app/globals.css`, so colour can be reintroduced from one
+block. The token *names* still describe their role, so nothing downstream has
+to change when they stop being grey:
 
 ```
---paper #FAF8F3   --card #FFFDF8   --ink #1A1917   --muted #78746C
---line  #E5E0D6   --kraft #D9CDB8  --stamp #B23A2E --delivered #2F7D4F
+--paper #F2F2F2   --card #FFFFFF   --ink #0F0F0F   --muted #6B6B6B
+--line  #E2E2E2   --kraft #B9B9B9  --stamp #0F0F0F --delivered #0F0F0F
 ```
+
+`--stamp` is the primary accent, `--delivered` the positive one, `--kraft` the
+hairline accent. Corners are small and uniform (`--r-sm` 4px through `--r-xl`
+6px). The page's paper tooth is a CSS dot grid whose spacing is `--dot-gap`
+(22px: texture, not mesh).
 
 Dark mode is defined under `@media (prefers-color-scheme: dark)` guarded by
 `:root:not([data-theme="light"])`, with a `:root[data-theme="dark"]` override
-for an explicit toggle. `--ink-on-accent` flips with the theme so the stamp-red
-and delivered-green buttons stay legible in both.
+for an explicit toggle. `--ink-on-accent` flips with the theme so the accent
+buttons stay legible in both: white on near-black in light, near-black on
+near-white in dark.
+
+The mark is `public/courier-mark-4k.png` with `courier-mark-4k-white.png` for
+dark mode, swapped by the `.mark-light` / `.mark-dark` rules rather than by a
+filter. It is rendered at a fixed height with `width: auto`, never stretched.
 
 Type is Figtree via `next/font`. Every amount carries `.num`
 (`font-variant-numeric: tabular-nums`). Layout is mobile-first — most claims

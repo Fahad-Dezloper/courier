@@ -1,22 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import FirstRunModal from "@/components/FirstRunModal";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import Image from "next/image";
+import PitchModal, { PITCH_HREF, hasSeenPitch } from "@/components/PitchModal";
 import CopyRow from "@/components/CopyRow";
-import { Arrow, Clock, Envelope, Lock, Undo } from "@/components/icons";
+import { Arrow, Lock } from "@/components/icons";
 import {
   CourierError,
-  DEMO,
   createClaim,
   getSenderLabel,
-  listSentLinks,
-  mock,
-  reclaim,
   setSenderLabel,
   type CreateClaimResult,
-  type SentLink,
 } from "@/lib/courier";
-import { copyText, money, moneyShort, relative, shortId } from "@/lib/format";
+import { copyText, money, moneyShort, shortId } from "@/lib/format";
 
 const QUICK = [5, 10, 25, 100];
 
@@ -26,21 +29,16 @@ const EXPIRY = [
   { hours: 168, label: "7 days" },
 ];
 
-const STATUS_LABEL: Record<SentLink["status"], string> = {
-  waiting: "Waiting",
-  claimed: "Claimed",
-  returned: "Returned",
-  expired: "Expired",
-};
+type Tab = "link" | "x";
 
-const STATUS_CLASS: Record<SentLink["status"], string> = {
-  waiting: "badge badge-waiting",
-  claimed: "badge badge-claimed",
-  returned: "badge",
-  expired: "badge badge-returned",
-};
+const TABS: { id: Tab; label: string }[] = [
+  { id: "link", label: "Link" },
+  { id: "x", label: "X" },
+];
 
 export default function SendPage() {
+  const [tab, setTab] = useState<Tab>("link");
+  const [handle, setHandle] = useState("");
   const [amount, setAmount] = useState("");
   const [expiresInHours, setExpiresInHours] = useState(72);
   const [sender, setSender] = useState("");
@@ -48,10 +46,8 @@ export default function SendPage() {
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreateClaimResult | null>(null);
   const [createdAmount, setCreatedAmount] = useState(0);
-  const [links, setLinks] = useState<SentLink[]>([]);
-  const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [offline, setOffline] = useState(false);
+  const [pitchRead, setPitchRead] = useState(false);
   const toastTimer = useRef<number | null>(null);
 
   const say = useCallback((message: string) => {
@@ -60,18 +56,38 @@ export default function SendPage() {
     toastTimer.current = window.setTimeout(() => setToast(null), 1900);
   }, []);
 
-  const refresh = useCallback(() => setLinks(listSentLinks()), []);
-
   useEffect(() => {
     setSender(getSenderLabel());
-    setOffline(Boolean(mock.isForcingError()));
-    refresh();
-    const t = window.setInterval(refresh, 20_000);
-    return () => window.clearInterval(t);
-  }, [refresh]);
+    // A returning visitor has already had the modal, so the standing
+    // link to the pitch is the only thing left pointing at it.
+    if (hasSeenPitch()) setPitchRead(true);
+  }, []);
 
   const numeric = useMemo(() => Number.parseFloat(amount), [amount]);
   const valid = Number.isFinite(numeric) && numeric > 0;
+
+  /* The $ sits next to the digits, not at a fixed offset, so the input is
+     measured against a hidden mirror of its own text. */
+  const sizerRef = useRef<HTMLSpanElement>(null);
+  const [inputWidth, setInputWidth] = useState(40);
+
+  const measure = useCallback(() => {
+    const el = sizerRef.current;
+    if (el) setInputWidth(Math.ceil(el.getBoundingClientRect().width) + 2);
+  }, []);
+
+  useLayoutEffect(measure, [measure, amount]);
+
+  useEffect(() => {
+    // the webfont lands after first paint and changes every advance width
+    let live = true;
+    document.fonts?.ready.then(() => {
+      if (live) measure();
+    });
+    return () => {
+      live = false;
+    };
+  }, [measure]);
 
   function onAmountChange(raw: string) {
     // digits and at most one dot, at most two decimals
@@ -89,14 +105,13 @@ export default function SendPage() {
   }
 
   async function onSend() {
-    if (!valid || sending) return;
+    if (tab !== "link" || !valid || sending) return;
     setSending(true);
     setError(null);
     try {
       const result = await createClaim({ amount: numeric, expiresInHours });
       setCreated(result);
       setCreatedAmount(numeric);
-      refresh();
     } catch (e) {
       setError(
         e instanceof CourierError
@@ -105,27 +120,6 @@ export default function SendPage() {
       );
     } finally {
       setSending(false);
-    }
-  }
-
-  async function onReclaim(balanceId: string) {
-    setBusyId(balanceId);
-    try {
-      await reclaim({ balanceId });
-      refresh();
-      say("Returned to you");
-    } catch (e) {
-      const code = e instanceof CourierError ? e.code : "network";
-      say(
-        code === "already_claimed"
-          ? "Already claimed"
-          : code === "not_expired_yet"
-            ? "Not expired yet"
-            : "Could not return it",
-      );
-      refresh();
-    } finally {
-      setBusyId(null);
     }
   }
 
@@ -141,22 +135,38 @@ export default function SendPage() {
 
   return (
     <>
-      <FirstRunModal />
+      <PitchModal onDismiss={() => setPitchRead(true)} />
 
       <div className="shell">
-        <header className="topbar">
-          <span style={{ color: "var(--stamp)", display: "grid" }}>
-            <Envelope size={21} />
-          </span>
-          <span className="wordmark">Courier</span>
-          <span className="topbar-note">send money by link</span>
+        {/* ── the mark, top centre ─────────────────────────── */}
+        <header className="brandbar">
+          <Image
+            className="mark mark-light"
+            src="/courier-mark-4k.png"
+            alt="Courier"
+            width={3767}
+            height={4096}
+            sizes="48px"
+            style={{ height: 48, width: "auto" }}
+            priority
+          />
+          <Image
+            className="mark mark-dark"
+            src="/courier-mark-4k-white.png"
+            alt="Courier"
+            width={3767}
+            height={4096}
+            sizes="48px"
+            style={{ height: 48, width: "auto" }}
+            priority
+          />
         </header>
 
-        {created ? (
-          /* ── the link is made ─────────────────────────────── */
-          <section className="envelope" aria-label="Your link is ready">
-            <div className="envelope-flap" />
-            <div className="envelope-body">
+        {/* ── one box ──────────────────────────────────────── */}
+        <section className="card card-pad" aria-label="Send money">
+          {created ? (
+            /* ── the link is made ───────────────────────────── */
+            <>
               <p className="eyebrow">Ready to send</p>
               <h1 className="title" style={{ marginTop: 6 }}>
                 <span className="num">{money(createdAmount)}</span> is waiting
@@ -192,7 +202,7 @@ export default function SendPage() {
                   alignItems: "flex-start",
                 }}
               >
-                <span style={{ color: "var(--muted)", marginTop: 1, flex: "none" }}>
+                <span style={{ marginTop: 1, flex: "none" }}>
                   <Lock size={15} />
                 </span>
                 The passphrase is not part of the link, so a link on its own is
@@ -228,44 +238,75 @@ export default function SendPage() {
                   Send another
                 </button>
               </div>
+            </>
+          ) : (
+            /* ── compose ────────────────────────────────────── */
+            <>
+              {/* tabs, top left of the box */}
+              <div className="tabs" role="tablist" aria-label="How to send">
+                {TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    id={`tab-${t.id}`}
+                    className="tab"
+                    role="tab"
+                    type="button"
+                    aria-selected={tab === t.id}
+                    aria-controls={`panel-${t.id}`}
+                    onClick={() => {
+                      setTab(t.id);
+                      setError(null);
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+                {tab === "x" ? (
+                  <span className="tab-note">Coming soon</span>
+                ) : null}
+              </div>
 
-              <p className="hint center" style={{ marginTop: 16 }}>
-                Unclaimed after {EXPIRY.find((e) => e.hours === expiresInHours)?.label}
-                ? It comes back to you.
-              </p>
-            </div>
-          </section>
-        ) : (
-          /* ── compose ──────────────────────────────────────── */
-          <section className="envelope" aria-label="Send money">
-            <div className="envelope-flap" />
-            <div className="envelope-body">
-              <label
-                className="row"
-                style={{ gap: 6, fontSize: 13, color: "var(--muted)" }}
-              >
-                From
-                <input
-                  value={sender}
-                  onChange={(e) => onSenderChange(e.target.value)}
-                  placeholder="your name"
-                  aria-label="Your name, shown to whoever opens the link"
-                  style={{
-                    background: "transparent",
-                    border: 0,
-                    borderBottom: "1px dashed var(--line)",
-                    outline: "none",
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: "var(--ink)",
-                    padding: "2px 0",
-                    width: 150,
-                  }}
-                />
-              </label>
+              {tab === "link" ? (
+                <div id="panel-link" role="tabpanel" aria-labelledby="tab-link">
+                  <p className="hint center">
+                    A link anyone can open. No wallet, no app, no account.
+                  </p>
+                </div>
+              ) : (
+                <div id="panel-x" role="tabpanel" aria-labelledby="tab-x">
+                  <label className="label" htmlFor="handle">
+                    Send to an X handle
+                  </label>
+                  <div className="handle-field">
+                    <span className="handle-sigil" aria-hidden="true">
+                      @
+                    </span>
+                    <input
+                      id="handle"
+                      className="handle-input"
+                      value={handle}
+                      onChange={(e) =>
+                        setHandle(e.target.value.replace(/[^A-Za-z0-9_]/g, ""))
+                      }
+                      placeholder="handle"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      maxLength={15}
+                    />
+                  </div>
+                  <p className="hint" style={{ marginTop: 10 }}>
+                    We post the link to them and they claim it in one tap.
+                    Not switched on yet.
+                  </p>
+                </div>
+              )}
 
-              <div className="amount-field">
-                <span className="amount-currency">$</span>
+              {/* amount */}
+              <div className="amount-field" data-filled={amount.length > 0}>
+                <span className="amount-currency" aria-hidden="true">
+                  $
+                </span>
                 <input
                   className="amount-input"
                   inputMode="decimal"
@@ -277,13 +318,18 @@ export default function SendPage() {
                   }}
                   placeholder="0"
                   aria-label="Amount to send in US dollars"
+                  style={{ width: inputWidth }}
                 />
+                <span className="amount-sizer" ref={sizerRef} aria-hidden="true">
+                  {amount || "0"}
+                </span>
               </div>
 
-              <div className="chips" style={{ marginTop: 6 }}>
+              <div className="chips" style={{ marginTop: 10 }}>
                 {QUICK.map((q) => (
                   <button
                     key={q}
+                    type="button"
                     className="chip"
                     aria-pressed={amount === String(q)}
                     onClick={() => onAmountChange(String(q))}
@@ -293,13 +339,22 @@ export default function SendPage() {
                 ))}
               </div>
 
-              <div style={{ marginTop: 22 }}>
-                <label className="label" htmlFor="expiry">
-                  Comes back to you if unclaimed after
-                </label>
+              <div className="options">
+                <label htmlFor="from">From</label>
+                <input
+                  id="from"
+                  className="inline-input"
+                  value={sender}
+                  onChange={(e) => onSenderChange(e.target.value)}
+                  placeholder="your name"
+                />
+                <span className="options-sep" aria-hidden="true">
+                  |
+                </span>
+                <label htmlFor="expiry">Returns in</label>
                 <select
                   id="expiry"
-                  className="select"
+                  className="inline-select"
                   value={expiresInHours}
                   onChange={(e) => setExpiresInHours(Number(e.target.value))}
                 >
@@ -316,7 +371,7 @@ export default function SendPage() {
               <button
                 className="btn btn-primary"
                 style={{ marginTop: 18 }}
-                disabled={!valid || sending}
+                disabled={tab !== "link" || !valid || sending}
                 onClick={onSend}
               >
                 {sending ? (
@@ -325,143 +380,21 @@ export default function SendPage() {
                     Making the link
                   </>
                 ) : (
-                  <>Send{valid ? ` ${money(numeric)}` : ""}</>
+                  <>Get started</>
                 )}
               </button>
-
-              <p className="hint center" style={{ marginTop: 14 }}>
-                You get a link and a separate passphrase. Whoever opens the link
-                needs no app and no account.
-              </p>
-            </div>
-          </section>
-        )}
-
-        {/* ── the sender's list ──────────────────────────────── */}
-        <section style={{ marginTop: 28 }}>
-          <div className="row" style={{ marginBottom: 10 }}>
-            <h2
-              className="eyebrow"
-              style={{ margin: 0, fontSize: 12, fontWeight: 700 }}
-            >
-              Links you have sent
-            </h2>
-            {links.length ? (
-              <span className="topbar-note num">{links.length}</span>
-            ) : null}
-          </div>
-
-          <div className="card">
-            {links.length === 0 ? (
-              <p className="empty">
-                Nothing sent yet. Your links and their status will show up here.
-              </p>
-            ) : (
-              <ul className="list">
-                {links.map((l) => (
-                  <li className="list-item" key={l.balanceId}>
-                    <div className="list-main">
-                      <div className="list-amount">{money(l.amount)}</div>
-                      <div className="list-meta">
-                        {l.status === "waiting" ? (
-                          <>Expires {relative(l.expiresAt)}</>
-                        ) : l.status === "expired" ? (
-                          <>Expired {relative(l.expiresAt)}</>
-                        ) : l.status === "claimed" ? (
-                          <>Collected · {l.passphrase}</>
-                        ) : (
-                          <>Came back to you</>
-                        )}
-                      </div>
-                    </div>
-
-                    {l.status === "expired" ? (
-                      <button
-                        className="btn btn-quiet btn-sm"
-                        disabled={busyId === l.balanceId}
-                        onClick={() => onReclaim(l.balanceId)}
-                      >
-                        {busyId === l.balanceId ? (
-                          <span className="spinner" />
-                        ) : (
-                          <Undo size={14} />
-                        )}
-                        Reclaim
-                      </button>
-                    ) : null}
-
-                    <span className={STATUS_CLASS[l.status]}>
-                      <span className="dot" />
-                      {STATUS_LABEL[l.status]}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {links.some((l) => l.status === "waiting") ? (
-            <p className="hint" style={{ marginTop: 10, display: "flex", gap: 7 }}>
-              <span style={{ marginTop: 1, flex: "none" }}>
-                <Clock size={14} />
-              </span>
-              A link you have sent can be reclaimed once it expires. Until then
-              the money is reserved for whoever has the passphrase.
-            </p>
-          ) : null}
+            </>
+          )}
         </section>
 
-        {/* ── mock controls: swapped out with courier.ts ─────── */}
-        <details className="devbar">
-          <summary>Demo controls</summary>
-          <p className="hint" style={{ marginTop: 10 }}>
-            The Stellar engine is mocked. Every claim-screen state has a link
-            below. The passphrase for all of them is{" "}
-            <span className="mono">{DEMO.passphrase}</span>.
-          </p>
-          <div className="devbar-links">
-            <a href={`/claim/${DEMO.waiting}`}>Waiting</a>
-            <a href={`/claim/${DEMO.claimed}`}>Already claimed</a>
-            <a href={`/claim/${DEMO.expired}`}>Expired</a>
-            <a href={`/claim/${DEMO.returned}`}>Returned</a>
-            <a href={`/claim/${DEMO.missing}`}>Not found</a>
-          </div>
-          <div className="devbar-links">
-            <button
-              className="btn btn-quiet btn-sm"
-              aria-pressed={offline}
-              onClick={() => {
-                const next = offline ? null : "network";
-                mock.forceError(next);
-                setOffline(Boolean(next));
-                say(next ? "Every call will now fail" : "Calls work again");
-              }}
-            >
-              {offline ? "Stop failing calls" : "Fail every call"}
-            </button>
-            <button
-              className="btn btn-quiet btn-sm"
-              onClick={() => {
-                mock.addExpiredSentLink(30);
-                refresh();
-                say("Added an expired link");
-              }}
-            >
-              Add expired link
-            </button>
-            <button
-              className="btn btn-quiet btn-sm"
-              onClick={() => {
-                mock.reset();
-                refresh();
-                setCreated(null);
-                say("Cleared");
-              }}
-            >
-              Clear links
-            </button>
-          </div>
-        </details>
+        {/* ── the pitch, standing link under the box ───────── */}
+        <div className={`pitchlink${pitchRead ? " pitchlink-hot" : ""}`}>
+          {/* TODO: PITCH_HREF should point at the hosted deck. */}
+          <a href={PITCH_HREF}>
+            {pitchRead ? "Read the Courier pitch" : "The Courier pitch"}
+            <Arrow size={14} />
+          </a>
+        </div>
       </div>
 
       {toast ? (

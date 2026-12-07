@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Courier — Pitch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --page:#eeeeec; --card:#fbfbfa; --dark:#0e0e0d; --ink:#121211;
+    --mute:#73736f; --faint:#a6a6a1; --line:#e6e6e2;
+    --go:#1d7a3c; --gobg:#e9f4ec; --no:#a32d2d;
+    --pad:clamp(28px,5vw,74px);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--page);color:var(--ink);
+    font:16px/1.55 Figtree,ui-sans-serif,-apple-system,"Segoe UI",Inter,system-ui,sans-serif;
+    font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  .deck{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,50px) clamp(14px,2.4vw,30px) 96px;
+    display:flex;flex-direction:column;gap:clamp(14px,1.8vw,26px)}
+
+  .s{background:var(--card);border-radius:clamp(16px,1.8vw,26px);padding:var(--pad);
+    min-height:clamp(360px,60vh,610px);display:flex;flex-direction:column;position:relative;
+    box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 28px -22px rgba(0,0,0,.3)}
+  .s.dk{background:var(--dark);color:#fff}
+  .s.dk .sub,.s.dk .kicker{color:#9d9d98}
+  .s.ctr{align-items:center;justify-content:center;text-align:center}
+
+  .mk{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:32px;
+    font-size:13px;font-weight:700;letter-spacing:-.01em;opacity:.8}
+  .s.dk .mk{opacity:.7}
+  .s.ctr .mk{margin-top:34px;padding-top:0}
+  .mk svg{width:19px;height:19px;flex:none}
+
+  h1{font-size:clamp(42px,7.4vw,96px);font-weight:800;letter-spacing:-.045em;line-height:.92;margin:0}
+  h2{font-size:clamp(30px,4.5vw,58px);font-weight:800;letter-spacing:-.04em;line-height:1.02;margin:0}
+  .kicker{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);font-weight:700;margin:0 0 18px}
+  .sub{font-size:clamp(16px,1.5vw,20px);color:var(--mute);margin:18px 0 0;font-weight:450;max-width:54ch;line-height:1.5}
+  .s.ctr .sub{margin-inline:auto}
+  .two{display:grid;grid-template-columns:minmax(240px,.9fr) 1.1fr;gap:clamp(26px,4vw,62px);align-items:start;flex:1;margin-top:28px}
+
+  /* icon grid — problems & features */
+  .gr{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(11px,1.3vw,17px);margin-top:30px}
+  .g{background:var(--page);border-radius:15px;padding:clamp(16px,1.8vw,23px);display:flex;flex-direction:column}
+  .g .ic{width:30px;height:30px;margin-bottom:14px;color:var(--ink)}
+  .g .ic svg{width:100%;height:100%}
+  .g .h{font-size:clamp(15px,1.55vw,18.5px);font-weight:700;letter-spacing:-.022em;line-height:1.22;margin-bottom:8px}
+  .g .d{font-size:13.2px;color:var(--mute);line-height:1.48}
+  .g.hot{background:#f6eaea}
+  .g.hot .ic,.g.hot .h{color:var(--no)}
+
+  /* stepped flow */
+  .flow{margin-top:34px;display:flex;flex-direction:column}
+  .f{display:grid;grid-template-columns:auto 1fr;gap:clamp(18px,2.4vw,32px);position:relative;padding-bottom:clamp(20px,2.6vw,32px)}
+  .f:last-child{padding-bottom:0}
+  .f .dot{width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--card);
+    display:grid;place-items:center;font-weight:800;font-size:16px;flex:none;z-index:1}
+  .f::before{content:"";position:absolute;left:21.5px;top:46px;bottom:-2px;width:0;
+    border-left:2px dotted #c9c9c4}
+  .f:last-child::before{display:none}
+  .f .fh{font-size:clamp(19px,2.3vw,30px);font-weight:700;letter-spacing:-.028em;line-height:1.15;margin:7px 0 7px}
+  .f .fd{font-size:clamp(13.5px,1.35vw,16px);color:var(--mute);line-height:1.5;max-width:62ch}
+  .f .fd b{color:var(--ink);font-weight:650}
+
+  .rows{border-top:1px solid var(--line)}
+  .row{display:flex;justify-content:space-between;align-items:baseline;gap:26px;
+    padding:clamp(12px,1.45vw,18px) 0;border-bottom:1px solid var(--line)}
+  .row .t{font-size:clamp(17px,1.95vw,26px);font-weight:600;letter-spacing:-.025em;line-height:1.15}
+  .row .v{font-size:13.5px;color:var(--mute);text-align:right;max-width:30ch;line-height:1.4}
+  .row.hit .t{font-weight:800}
+  .row.hit .v{color:var(--ink);font-weight:600}
+
+  .big{font-size:clamp(70px,14vw,190px);font-weight:800;letter-spacing:-.06em;line-height:.82;margin:0}
+  .bigsub{font-size:clamp(15px,1.4vw,18px);color:var(--mute);margin:22px 0 0;max-width:30ch;line-height:1.45}
+
+  /* stats */
+  .st{display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(14px,2vw,26px);margin-top:34px}
+  .stat{border-top:2px solid var(--ink);padding-top:18px}
+  .stat .n{font-size:clamp(34px,5.4vw,70px);font-weight:800;letter-spacing:-.05em;line-height:.95}
+  .stat .l{font-size:14px;color:var(--mute);margin-top:10px;line-height:1.45;max-width:30ch}
+
+  .tl{margin-top:30px;border-top:1px solid var(--line)}
+  .tli{display:grid;grid-template-columns:96px 1fr minmax(160px,auto);gap:clamp(14px,2vw,26px);
+    align-items:baseline;padding:clamp(11px,1.35vw,16px) 0;border-bottom:1px solid var(--line)}
+  .tli .d{font-size:12px;font-weight:800;color:var(--faint);letter-spacing:.06em}
+  .tli .w{font-size:clamp(15px,1.6vw,19px);font-weight:600;letter-spacing:-.02em}
+  .tli .o{font-size:13.5px;color:var(--mute);text-align:right;line-height:1.4}
+  .tli.go{background:var(--gobg);border-radius:11px;border-bottom-color:transparent;
+    margin-inline:calc(var(--pad)*-.3);padding-inline:calc(var(--pad)*.3)}
+  .tli.go .d,.tli.go .w,.tli.go .o{color:var(--go)}
+  .tli.go .o{font-weight:650}
+
+  .chart{display:flex;align-items:flex-end;gap:14px;height:clamp(130px,19vh,200px);margin-top:26px}
+  .bar{flex:1;background:var(--ink);border-radius:7px 7px 0 0;position:relative;min-height:5px}
+  .bar.p{background:#d2d2cd}
+  .bar b{position:absolute;top:-26px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:800;white-space:nowrap;letter-spacing:-.02em}
+  .xl{display:flex;gap:14px;margin-top:10px}
+  .xl div{flex:1;text-align:center;font-size:12px;color:var(--faint);font-weight:500}
+  .cap{font-size:12.5px;color:var(--faint);margin-top:14px;line-height:1.45}
+
+  .note{margin-top:28px;font-size:clamp(13.5px,1.3vw,16px);color:var(--mute);
+    border-left:3px solid var(--ink);padding-left:18px;max-width:68ch;line-height:1.55}
+  .note b{color:var(--ink);font-weight:650}
+  .s.dk .note{border-color:#fff;color:#a8a8a3}.s.dk .note b{color:#fff}
+
+  #qr{width:clamp(150px,20vw,200px);height:clamp(150px,20vw,200px);background:#fff;
+    border-radius:14px;display:grid;place-items:center;padding:12px;margin-bottom:24px}
+  #qr svg,#qr img{width:100%;height:100%;display:block}
+  #qr .fb{font-size:12px;color:var(--faint);text-align:center;line-height:1.4}
+  .dom{font-size:clamp(30px,5.5vw,62px);font-weight:800;letter-spacing:-.045em;margin:0}
+  .foot{font-size:13.5px;color:var(--faint);margin:24px 0 0;max-width:48ch;line-height:1.5}
+
+  @media (max-width:880px){
+    .two{grid-template-columns:1fr;gap:24px;margin-top:22px}
+    .gr{grid-template-columns:1fr}
+    .st{grid-template-columns:1fr}
+    .row{flex-direction:column;align-items:flex-start;gap:5px}
+    .row .v{text-align:left;max-width:none}
+    .tli{grid-template-columns:1fr;gap:4px}
+    .tli .o{text-align:left}
+    .tli.go{margin-inline:0;padding-inline:14px}
+    .s{min-height:0}
+    .f .dot{width:36px;height:36px;font-size:14px}
+    .f::before{left:17.5px;top:38px}
+  }
+  @media print{ body{background:#fff} .s{break-inside:avoid;box-shadow:none;border:1px solid #ddd} .deck{gap:12px} }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<!-- 1 TITLE -->
+<section class="s dk ctr">
+  <h1>Courier</h1>
+  <p class="sub" style="font-size:clamp(17px,2vw,25px)">Payments that don't wait for a wallet.</p>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 2 PROBLEM -->
+<section class="s">
+  <p class="kicker">The problem</p>
+  <h2>Money can only reach people<br>who are already set up.</h2>
+  <div class="gr">
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 7v7m0 0l-3-3m3 3l3-3"/></svg></div>
+      <div class="h">They need a wallet first</div>
+      <div class="d">Before you can send anything, they must choose an app, install it and trust it with their money. For a $20 transfer, most people simply won't.</div>
+    </div>
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="3.2"/><path d="M11.2 12H21m-3 0v3m-3-3v2"/></svg></div>
+      <div class="h">Twelve words, no safety net</div>
+      <div class="d">Lose the recovery phrase and the money is gone. No reset link, no support line, no recourse. Ordinary people have never been asked to meet that standard.</div>
+    </div>
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.2v7.6M9.6 10.2h4.8M9.6 13.8h4.8"/></svg></div>
+      <div class="h">A second coin to move the first</div>
+      <div class="d">The money arrives and they still can't touch it, because fees need a native token they've never heard of. A gift that cannot be opened.</div>
+    </div>
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M6.5 10.5h7M6.5 13.5h4"/><path d="M17.5 10.5v3"/></svg></div>
+      <div class="h">56 characters, one attempt</div>
+      <div class="d">Addresses are long, meaningless and unforgiving. One wrong character sends the money to nobody, permanently. No recall, no chargeback, no support.</div>
+    </div>
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg></div>
+      <div class="h">Everyone sees everything</div>
+      <div class="d">Every amount and balance is public forever. Pay someone once and they can see what you hold, what you earn and everyone else you have ever paid.</div>
+    </div>
+    <div class="g hot">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5 5 19"/><circle cx="7.5" cy="7.5" r="2.6"/><circle cx="16.5" cy="16.5" r="2.6"/></svg></div>
+      <div class="h">So they use Western Union</div>
+      <div class="d">6.36% to send $200. Almost 15% through a bank. The old rails keep winning because they deliver to a person, not to an address.</div>
+    </div>
+  </div>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 3 STATISTICS -->
+<section class="s">
+  <div class="two">
+    <div>
+      <p class="kicker">The size of it</p>
+      <h2>They have the phone.<br>They don't have the account.</h2>
+      <p class="sub">The people who most need to receive money are exactly the people least able to get set up to receive it.</p>
+    </div>
+    <div class="st" style="margin-top:0">
+      <div class="stat"><div class="n">1.3bn</div><div class="l">Adults with no financial account at all</div></div>
+      <div class="stat"><div class="n">68%</div><div class="l">Of adults worldwide own a smartphone</div></div>
+      <div class="stat"><div class="n">6.36%</div><div class="l">Average cost of sending $200 home</div></div>
+      <div class="stat"><div class="n">~$900bn</div><div class="l">Moved in remittances every year</div></div>
+    </div>
+  </div>
+  <p class="note">Unbanked and smartphone figures from the World Bank Global Findex; remittance cost is the World Bank's quarterly average. The annual flow figure is approximate &mdash; published 2026 totals range from $857bn to $925bn depending on the source.</p>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 4 SOLUTION -->
+<section class="s">
+  <p class="kicker">The solution</p>
+  <h2>Send a link. That's the whole thing.</h2>
+  <div class="flow">
+    <div class="f">
+      <div class="dot">1</div>
+      <div><div class="fh">You send</div><div class="fd">Pick an amount and generate a link. Share it on WhatsApp, SMS, anywhere. <b>The money leaves your balance immediately</b> and waits on the ledger, addressed to a key only that link can open.</div></div>
+    </div>
+    <div class="f">
+      <div class="dot">2</div>
+      <div><div class="fh">They open it</div><div class="fd">No app to install. No seed phrase. No sign-up. <b>An account is created for them in about five seconds, and Courier pays for it</b> &mdash; the reserve, the fees, all of it.</div></div>
+    </div>
+    <div class="f">
+      <div class="dot">3</div>
+      <div><div class="fh">They keep it, pass it on, or cash out</div><div class="fd">Hold the dollars, send them onward with another link, or <b>withdraw to their own bank or a cash pickup point</b> through a licensed Stellar anchor, without leaving the page.</div></div>
+    </div>
+  </div>
+  <p class="note">And if nobody ever opens the link, <b>the money returns to you automatically</b> on a deadline you set. Nothing is ever stranded.</p>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 5 MORE THAN THAT -->
+<section class="s">
+  <p class="kicker">And more than that</p>
+  <h2>One link. Six things it can do.</h2>
+  <div class="gr">
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 14.5a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11 6.6"/><path d="M14.5 9.5a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.7-1.7"/></svg></div>
+      <div class="h">Send by link</div>
+      <div class="d">Share it anywhere you already talk. The recipient needs nothing at all.</div>
+    </div>
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l7 8.2M20 4l-8.6 10M4 20l6.4-7.5M20 20l-7.4-8.6"/></svg></div>
+      <div class="h">Send to a handle</div>
+      <div class="d">Pay an X account or a phone contact. It waits for them until they claim it.</div>
+    </div>
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3.5-6.5 9-6.5c1.6 0 3 .5 4.2 1.2M21 12s-3.5 6.5-9 6.5c-1.7 0-3.2-.5-4.4-1.3"/><path d="M4 4l16 16"/></svg></div>
+      <div class="h">Private by default</div>
+      <div class="d">Every claim lands in a brand-new account with no history, so there is nothing to trace back.</div>
+    </div>
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 6.7"/><path d="M3 20v-5h5"/></svg></div>
+      <div class="h">Comes back if unclaimed</div>
+      <div class="d">Set a deadline. If they never open it, the money returns to you on its own.</div>
+    </div>
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12.5" rx="2.2"/><path d="M2.5 10.5h19"/><path d="M6.5 15h3"/></svg></div>
+      <div class="h">Cash out locally</div>
+      <div class="d">Licensed Stellar anchors turn it into local currency, in many countries, through one protocol.</div>
+    </div>
+    <div class="g">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17.5h9.5a4.5 4.5 0 0 0 0-9H8"/><path d="M10.5 5.5 7 9l3.5 3.5"/></svg></div>
+      <div class="h">Pass it onward</div>
+      <div class="d">The person who received it can send it on with a new link, without ever opening a wallet.</div>
+    </div>
+  </div>
+  <p class="note"><b>On privacy, precisely:</b> the new-account unlinkability above is real and works today. Confidential <em>amounts</em> are not yet possible on Stellar mainnet &mdash; the confidential-token work is testnet only &mdash; so that is on the roadmap, not in the pitch.</p>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 6 WHY STELLAR -->
+<section class="s">
+  <div class="two">
+    <div>
+      <p class="kicker">Why Stellar</p>
+      <h2>Only possible here.</h2>
+      <p class="sub">Not a Stellar version of something that works elsewhere. Three native operations other chains do not have.</p>
+    </div>
+    <div class="rows">
+      <div class="row"><span class="t">Claimable balances</span><span class="v">Address value to a public key that does not exist yet</span></div>
+      <div class="row"><span class="t">Sponsored reserves</span><span class="v">Create their account at zero balance. Refunded to us on claim</span></div>
+      <div class="row"><span class="t">SEP-24 anchors</span><span class="v">One protocol for fiat out. The anchor does the KYC, not us</span></div>
+      <div class="row hit"><span class="t">No contract</span><span class="v">Nothing to deploy. Nothing to audit.</span></div>
+    </div>
+  </div>
+  <p class="note">On Ethereum this is an escrow contract you write and audit. On Solana you cannot send to them at all until a rent-funded account exists.</p>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 7 COMPETITION -->
+<section class="s">
+  <div class="two">
+    <div>
+      <p class="kicker">Competition, honestly</p>
+      <p class="big" style="font-size:clamp(56px,10vw,128px)">$4.40</p>
+      <p class="bigsub">Lumenia's lifetime volume across 109 transfers. Same architecture, Stellar mainnet, one solo builder.</p>
+    </div>
+    <div class="rows" style="margin-top:8px">
+      <div class="row"><span class="t">$5 per link</span><span class="v">Its pilot cap, invite only</span></div>
+      <div class="row"><span class="t">4 users</span><span class="v">On its browser extension</span></div>
+      <div class="row"><span class="t">Also on NEAR</span><span class="v">Chain-shopping, not committed</span></div>
+      <div class="row hit"><span class="t">Fiat: not started</span><span class="v">Its own roadmap says so. That is the opening.</span></div>
+    </div>
+  </div>
+  <p class="note"><b>Peanut Protocol</b> was the send-by-link protocol across 20+ chains and pivoted into a neobank. <b>Coinbase</b> shipped link sends in 2023 and never monetised them. Both learned the same thing: the link is a wedge, not a business. So Courier builds the cash-out from day one.</p>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 8 HOW IT EARNS -->
+<section class="s">
+  <div class="two">
+    <div>
+      <p class="kicker">How it earns</p>
+      <p class="big" style="font-size:clamp(68px,12.5vw,168px)">1%</p>
+      <p class="bigsub">Charged to the sender, capped. Receiving is always free.</p>
+      <p class="note">A wallet-to-wallet swap cannot carry a spread &mdash; Jupiter charges 0&nbsp;bps on stablecoins. <b>Here there is no alternative.</b> The comparison is Western Union at 6.36%, not a free swap.</p>
+    </div>
+    <div>
+      <div class="chart">
+        <div class="bar" style="height:13%"><b>$10k</b></div>
+        <div class="bar" style="height:44%"><b>$50k</b></div>
+        <div class="bar p" style="height:100%"><b>$250k</b></div>
+      </div>
+      <div class="xl"><div>$1M a month</div><div>$5M</div><div>$25M</div></div>
+      <p class="cap">Monthly revenue against monthly volume at a 1% take. The same arithmetic predicts MetaMask's real revenue within 7%. The third bar is the target, not a forecast.</p>
+      <p class="note" style="margin-top:20px">The first $10k a month is <b>about 660 claims a day</b> at a $50 average send.</p>
+    </div>
+  </div>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 9 OPPORTUNITY -->
+<section class="s">
+  <p class="kicker">Opportunity</p>
+  <h2>One consumer crypto payments<br>company has really worked.</h2>
+  <div class="rows" style="margin-top:30px">
+    <div class="row"><span class="t">$8 billion</span><span class="v">Processed by F&eacute;lix, a WhatsApp bot on a stablecoin rail, for 6 million people</span></div>
+    <div class="row"><span class="t">$1.4 billion</span><span class="v">What F&eacute;lix was valued at in September 2026, hiding the chain completely</span></div>
+    <div class="row"><span class="t">Zero wallets</span><span class="v">Its users never saw a seed phrase, an address or a token</span></div>
+    <div class="row hit"><span class="t">Every send is an invitation</span><span class="v">The recipient must onboard to claim. That is Courier's growth loop.</span></div>
+  </div>
+  <p class="note">These are comparables, not a market-size claim. The honest reading: consumer crypto payments has exactly one clear success story, and it won by hiding the blockchain completely. <b>That is Courier's design principle, and the claim link is the sharpest version of it.</b></p>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 10 LAUNCHPAD -->
+<section class="s">
+  <p class="kicker">Stellar India Launchpad &middot; 15&ndash;30 December</p>
+  <h2>What ships in 15 days</h2>
+  <div class="tl">
+    <div class="tli"><span class="d">DAY 1&ndash;3</span><span class="w">Claim engine on testnet</span><span class="o">Send to a key that does not exist, then claim it</span></div>
+    <div class="tli"><span class="d">DAY 4&ndash;8</span><span class="w">The claim page</span><span class="o">A stranger with no wallet claims on their phone, unaided</span></div>
+    <div class="tli"><span class="d">DAY 9&ndash;11</span><span class="w">Send flow and relayer caps</span><span class="o">End-to-end send, plus a written threat model</span></div>
+    <div class="tli go"><span class="d">DAY 12&ndash;13</span><span class="w">Mainnet, capped, real USDC</span><span class="o">A real transaction with a ledger link</span></div>
+    <div class="tli"><span class="d">DAY 14&ndash;15</span><span class="w">Anchor groundwork, grant proposal</span><span class="o">Two anchors contacted, roadmap written</span></div>
+  </div>
+  <p class="note"><b>What will not ship:</b> the anchor cash-out itself. It depends on onboarding conversations that run on someone else's calendar. Fifteen days buys the groundwork, not a live corridor.</p>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 11 VISION -->
+<section class="s dk ctr">
+  <h1 style="max-width:14ch">Send money to anyone.</h1>
+  <p class="sub" style="font-size:clamp(17px,2vw,25px)">Even if they have nothing at all.</p>
+  <div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h13M10.5 7l5 5-5 5"/><path d="M21 4.5v15"/></svg> courier.cash</div>
+</section>
+
+<!-- 12 QR -->
+<section class="s ctr" style="min-height:clamp(340px,50vh,520px)">
+  <div id="qr"><div class="fb">courier.cash</div></div>
+  <p class="dom">courier.cash</p>
+  <p class="foot">Stellar India Launchpad, Cohort 2 &middot; Built by a Stellar India Ambassador &middot; Orbit, a market-depth oracle for Stellar real-world assets, already shipped and open source</p>
+</section>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+  // QR renders client-side; if the CDN is unreachable the plain domain stays visible.
+  try{
+    if (typeof qrcode === 'function'){
+      var q = qrcode(0, 'M');
+      q.addData('https://courier.cash');
+      q.make();
+      document.getElementById('qr').innerHTML = q.createSvgTag({cellSize:4, margin:0, scalable:true});
+    }
+  }catch(e){ /* keep the text fallback */ }
+</script>
+</body>
+</html>

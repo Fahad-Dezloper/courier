@@ -1,33 +1,42 @@
 /* ──────────────────────────────────────────────────────────────
-   Courier — "postal and paper" theme.
-   Every colour, radius and shadow is a custom property on :root
-   so the whole product can be retuned from this one block.
+   Courier — monochrome.
+
+   Every colour, radius and shadow is a custom property on :root so
+   the whole product can be retuned from this one block. The palette
+   is deliberately black / white / grey for now: the token *names*
+   still describe their role (accent, positive, warning), so colour
+   can be reintroduced here and nowhere else.
    ────────────────────────────────────────────────────────────── */
 
 :root {
   /* surfaces + ink */
-  --paper: #faf8f3;
-  --card: #fffdf8;
-  --ink: #1a1917;
-  --muted: #78746c;
-  --line: #e5e0d6;
-  --kraft: #d9cdb8;
-  --stamp: #b23a2e;
-  --delivered: #2f7d4f;
+  --paper: #f2f2f2;
+  --card: #ffffff;
+  --ink: #0f0f0f;
+  --muted: #6b6b6b;
+  --line: #e2e2e2;
+  --kraft: #b9b9b9; /* role: hairline accent / hover edge */
+  --stamp: #0f0f0f; /* role: primary accent */
+  --delivered: #0f0f0f; /* role: positive */
 
   /* derived tints (kept here so dark mode can retune them too) */
-  --kraft-soft: #f2ebdd;
-  --stamp-soft: #f7e7e4;
-  --delivered-soft: #e4f0e8;
-  --ink-on-accent: #fffdf8;
-  --field: #fffdf8;
-  --shadow-card: 0 1px 2px rgba(26, 25, 23, 0.04), 0 8px 24px -12px rgba(26, 25, 23, 0.14);
-  --shadow-lift: 0 2px 4px rgba(26, 25, 23, 0.06), 0 24px 48px -20px rgba(26, 25, 23, 0.3);
+  --kraft-soft: #ededed;
+  --stamp-soft: #ededed;
+  --delivered-soft: #ededed;
+  --ink-on-accent: #ffffff;
+  --field: #ffffff;
+  --shadow-card: 0 1px 1px rgba(15, 15, 15, 0.03), 0 10px 24px -16px rgba(15, 15, 15, 0.22);
+  --shadow-lift: 0 1px 2px rgba(15, 15, 15, 0.06), 0 28px 56px -24px rgba(15, 15, 15, 0.42);
 
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 22px;
+  /* small, consistent corners */
+  --r-sm: 4px;
+  --r-md: 5px;
+  --r-lg: 6px;
+  --r-xl: 6px;
+
+  /* paper tooth: spacing of the background dot grid */
+  --dot-gap: 22px;
+  --dot-ink: 7%;
 
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", Roboto, sans-serif;
@@ -36,39 +45,41 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #13120f;
-    --card: #1c1a16;
-    --ink: #f3f0e8;
-    --muted: #9c968b;
-    --line: #2e2b24;
-    --kraft: #3b3429;
-    --stamp: #e28074;
-    --delivered: #67bd8c;
+    --paper: #0a0a0a;
+    --card: #141414;
+    --ink: #f1f1f1;
+    --muted: #8f8f8f;
+    --line: #272727;
+    --kraft: #4a4a4a;
+    --stamp: #f1f1f1;
+    --delivered: #f1f1f1;
 
-    --kraft-soft: #252118;
-    --stamp-soft: #2c1a17;
-    --delivered-soft: #16271d;
-    --ink-on-accent: #13120f;
-    --field: #17160f;
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
-    --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.5), 0 24px 48px -20px rgba(0, 0, 0, 0.8);
+    --kraft-soft: #1e1e1e;
+    --stamp-soft: #1e1e1e;
+    --delivered-soft: #1e1e1e;
+    --ink-on-accent: #0a0a0a;
+    --field: #101010;
+    --dot-ink: 9%;
+    --shadow-card: 0 1px 1px rgba(0, 0, 0, 0.5), 0 10px 24px -16px rgba(0, 0, 0, 0.8);
+    --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.6), 0 28px 56px -24px rgba(0, 0, 0, 0.9);
   }
 }
 
 :root[data-theme="dark"] {
-  --paper: #13120f;
-  --card: #1c1a16;
-  --ink: #f3f0e8;
-  --muted: #9c968b;
-  --line: #2e2b24;
-  --kraft: #3b3429;
-  --stamp: #e28074;
-  --delivered: #67bd8c;
-  --kraft-soft: #252118;
-  --stamp-soft: #2c1a17;
-  --delivered-soft: #16271d;
-  --ink-on-accent: #13120f;
-  --field: #17160f;
+  --paper: #0a0a0a;
+  --card: #141414;
+  --ink: #f1f1f1;
+  --muted: #8f8f8f;
+  --line: #272727;
+  --kraft: #4a4a4a;
+  --stamp: #f1f1f1;
+  --delivered: #f1f1f1;
+  --kraft-soft: #1e1e1e;
+  --stamp-soft: #1e1e1e;
+  --delivered-soft: #1e1e1e;
+  --ink-on-accent: #0a0a0a;
+  --field: #101010;
+  --dot-ink: 9%;
 }
 
 * {
@@ -87,13 +98,14 @@ html {
 
 body {
   background-color: var(--paper);
-  /* a faint paper tooth, drawn in CSS so there is no image to ship */
+  /* a faint paper tooth, drawn in CSS so there is no image to ship.
+     --dot-gap is wide on purpose: this should read as texture, not mesh. */
   background-image: radial-gradient(
     circle at 1px 1px,
-    color-mix(in srgb, var(--ink) 4%, transparent) 1px,
+    color-mix(in srgb, var(--ink) var(--dot-ink), transparent) 1px,
     transparent 0
   );
-  background-size: 7px 7px;
+  background-size: var(--dot-gap) var(--dot-gap);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 16px;
@@ -132,9 +144,9 @@ textarea {
 
 .shell {
   width: 100%;
-  max-width: 480px;
+  max-width: 440px;
   margin: 0 auto;
-  padding: 18px 16px 72px;
+  padding: 18px 16px 64px;
 }
 
 .shell-wide {
@@ -160,6 +172,50 @@ textarea {
   color: var(--muted);
 }
 
+/* ── brand mark, centred above the card ─────────────────── */
+
+.brandbar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 26px 0 22px;
+}
+
+.brandbar a {
+  display: block;
+  line-height: 0;
+}
+
+/* The mark is a flat silhouette, so the two files differ only in ink.
+   Swap them on the colour scheme rather than filtering. */
+.mark {
+  display: block;
+  height: 48px;
+  width: auto; /* never stretch the mark */
+}
+
+.mark-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mark-light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .mark-dark {
+    display: block;
+  }
+}
+
+:root[data-theme="dark"] .mark-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .mark-dark {
+  display: block;
+}
+
 /* ── cards ──────────────────────────────────────────────── */
 
 .card {
@@ -173,7 +229,8 @@ textarea {
   padding: 20px;
 }
 
-/* The envelope: a card with a kraft flap folded over the top. */
+/* The envelope: a card with a flap folded over the top. Used on the
+   claim screen; the send screen is a single plain card. */
 .envelope {
   position: relative;
   background: var(--card);
@@ -184,7 +241,7 @@ textarea {
 }
 
 .envelope-flap {
-  height: 64px;
+  height: 56px;
   background: var(--kraft-soft);
   border-bottom: 1px solid var(--line);
   position: relative;
@@ -223,6 +280,61 @@ textarea {
 
 .envelope-body {
   padding: 24px 20px 22px;
+}
+
+/* ── tabs ───────────────────────────────────────────────── */
+
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  margin: 0 -20px 18px;
+  padding: 0 14px;
+}
+
+.tab {
+  position: relative;
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 11px 10px 12px;
+  margin-bottom: -1px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+  border-radius: var(--r-sm);
+}
+
+.tab-note {
+  margin-left: auto;
+  align-self: center;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  padding: 3px 7px;
 }
 
 /* ── type ───────────────────────────────────────────────── */
@@ -265,38 +377,57 @@ h1.title {
 
 /* ── amount field ───────────────────────────────────────── */
 
+/* The $ and the digits are one unit: same baseline (flex baseline
+   alignment), and the input is sized to its content by a hidden
+   mirror span so the sign never drifts away from the first digit. */
 .amount-field {
+  position: relative;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
-  gap: 4px;
-  padding: 10px 0 2px;
+  gap: 3px;
+  padding: 18px 0 6px;
 }
 
 .amount-currency {
   font-size: 30px;
-  font-weight: 600;
-  color: var(--muted);
+  font-weight: 650;
+  letter-spacing: -0.02em;
   line-height: 1;
-  padding-top: 6px;
+  color: color-mix(in srgb, var(--ink) 38%, transparent);
+  transition: color 120ms ease;
+  user-select: none;
+}
+
+.amount-field[data-filled="true"] .amount-currency {
+  color: var(--ink);
+}
+
+.amount-input,
+.amount-sizer {
+  font-size: 56px;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-family: inherit;
 }
 
 .amount-input {
-  width: 100%;
-  max-width: 260px;
   border: 0;
   background: transparent;
   outline: none;
-  font-size: 54px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  text-align: center;
   padding: 0;
-  font-variant-numeric: tabular-nums;
+  margin: 0;
+  text-align: left;
+  min-width: 1ch;
+  max-width: 100%;
 }
 
 .amount-input::placeholder {
-  color: color-mix(in srgb, var(--muted) 45%, transparent);
+  color: color-mix(in srgb, var(--ink) 25%, transparent);
+  opacity: 1;
 }
 
 /* hide number spinners */
@@ -309,6 +440,15 @@ h1.title {
 .amount-input[type="number"] {
   -moz-appearance: textfield;
   appearance: textfield;
+}
+
+.amount-sizer {
+  position: absolute;
+  top: 0;
+  left: -9999px;
+  visibility: hidden;
+  white-space: pre;
+  pointer-events: none;
 }
 
 .amount-big {
@@ -334,25 +474,30 @@ h1.title {
   justify-content: center;
 }
 
+/* Dashed on purpose: these read as placeholders you can tap. */
 .chip {
-  border: 1px solid var(--line);
-  background: var(--paper);
-  border-radius: 999px;
+  border: 1px dashed var(--kraft);
+  background: transparent;
+  border-radius: var(--r-sm);
   padding: 7px 14px;
   font-size: 14px;
   font-weight: 600;
+  color: var(--muted);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
 }
 
 .chip:hover {
-  border-color: var(--kraft);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .chip[aria-pressed="true"] {
   background: var(--kraft-soft);
-  border-color: var(--kraft);
+  border-color: var(--ink);
+  border-style: dashed;
+  color: var(--ink);
 }
 
 .badge {
@@ -362,7 +507,7 @@ h1.title {
   font-size: 12px;
   font-weight: 600;
   padding: 4px 9px;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   border: 1px solid var(--line);
   background: var(--paper);
   color: var(--muted);
@@ -372,7 +517,7 @@ h1.title {
 .badge-waiting {
   background: var(--kraft-soft);
   border-color: var(--kraft);
-  color: color-mix(in srgb, var(--ink) 70%, var(--kraft));
+  color: var(--ink);
 }
 
 .badge-claimed {
@@ -421,13 +566,13 @@ h1.title {
 }
 
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
 /* --ink-on-accent flips with the theme so both of these stay legible:
-   near-white on the deep light-mode accents, near-black on the lighter
-   dark-mode accents. */
+   white on the near-black light-mode accent, near-black on the
+   near-white dark-mode accent. */
 .btn-primary {
   background: var(--stamp);
   color: var(--ink-on-accent);
@@ -485,8 +630,8 @@ h1.title {
 }
 
 .input:focus {
-  border-color: var(--kraft);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kraft) 35%, transparent);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
 .input-code {
@@ -499,7 +644,48 @@ h1.title {
 .input-error,
 .input-error:focus {
   border-color: var(--stamp);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--stamp) 20%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--stamp) 16%, transparent);
+}
+
+/* an @handle field: the sigil is part of the field, not the value */
+.handle-field {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 0 14px;
+  min-height: 52px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.handle-field:focus-within {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.handle-sigil {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--muted);
+  user-select: none;
+}
+
+.handle-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-size: 17px;
+  padding: 14px 0;
+}
+
+.handle-input::placeholder {
+  color: color-mix(in srgb, var(--ink) 28%, transparent);
+  opacity: 1;
 }
 
 .select {
@@ -517,6 +703,109 @@ h1.title {
   color: var(--stamp);
   font-size: 13px;
   font-weight: 600;
+}
+
+/* ── the quiet options line under the amount ────────────── */
+
+.options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.options-sep {
+  color: var(--line);
+}
+
+.inline-input {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed var(--kraft);
+  outline: none;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+  padding: 2px 0;
+  width: 108px;
+}
+
+.inline-input:focus {
+  border-bottom-color: var(--ink);
+}
+
+.inline-select {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed var(--kraft);
+  outline: none;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+/* ── the pitch link under the card ──────────────────────── */
+
+.pitchlink {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+.pitchlink a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  padding: 8px 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--ink) 25%, transparent);
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.pitchlink a:hover {
+  color: var(--ink);
+}
+
+/* Somebody who skipped the pitch should still notice it is there. */
+.pitchlink-hot a {
+  color: var(--ink);
+  background: var(--card);
+  border: 1px dashed var(--ink);
+  text-decoration: none;
+  padding: 11px 16px;
+  box-shadow: var(--shadow-card);
+  animation: nudge 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.pitchlink-hot a:hover {
+  background: var(--kraft-soft);
+}
+
+.pitchlink-hot svg {
+  transition: transform 140ms ease;
+}
+
+.pitchlink-hot a:hover svg {
+  transform: translateX(2px);
+}
+
+@keyframes nudge {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 /* ── copy rows ──────────────────────────────────────────── */
@@ -565,7 +854,7 @@ h1.title {
   margin: 18px 0;
 }
 
-/* ── list of links ──────────────────────────────────────── */
+/* ── lists (claim screen / future surfaces) ─────────────── */
 
 .list {
   list-style: none;
@@ -612,12 +901,12 @@ h1.title {
   font-size: 14px;
 }
 
-/* ── stamp mark (decorative) ────────────────────────────── */
+/* ── marks (decorative) ─────────────────────────────────── */
 
 .stampmark {
   width: 46px;
   height: 46px;
-  border-radius: 10px;
+  border-radius: var(--r-sm);
   display: grid;
   place-items: center;
   background: var(--stamp-soft);
@@ -627,8 +916,8 @@ h1.title {
 }
 
 .seal {
-  width: 64px;
-  height: 64px;
+  width: 60px;
+  height: 60px;
   border-radius: 999px;
   display: grid;
   place-items: center;
@@ -642,13 +931,14 @@ h1.title {
 .scrim {
   position: fixed;
   inset: 0;
-  background: color-mix(in srgb, #1a1917 55%, transparent);
-  backdrop-filter: blur(2px);
+  background: color-mix(in srgb, #000000 62%, transparent);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding: 16px;
   z-index: 50;
+  overflow-y: auto;
   animation: fade 160ms ease both;
 }
 
@@ -660,13 +950,55 @@ h1.title {
 
 .sheet {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--r-xl);
   box-shadow: var(--shadow-lift);
   padding: 24px 22px 20px;
+  margin: auto 0;
   animation: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.sheet-title {
+  margin: 16px 0 0;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.sheet-lede {
+  margin: 10px 0 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.pitchpoints {
+  list-style: none;
+  margin: 18px 0 20px;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  border-top: 1px dashed var(--line);
+  padding-top: 16px;
+}
+
+.pitchpoint-k {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 3px;
+}
+
+.pitchpoint-v {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  margin: 0;
 }
 
 .steps {
@@ -686,7 +1018,7 @@ h1.title {
 .step-n {
   width: 26px;
   height: 26px;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   flex: none;
   display: grid;
   place-items: center;
@@ -743,7 +1075,7 @@ h1.title {
 
 .skeleton {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   animation: pulse 1.3s ease-in-out infinite;
 }
 
@@ -796,42 +1128,8 @@ h1.title {
   font-size: 14px;
   font-weight: 600;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   box-shadow: var(--shadow-lift);
   z-index: 60;
   animation: rise 180ms ease both;
-}
-
-.devbar {
-  margin-top: 26px;
-  border: 1px dashed var(--line);
-  border-radius: var(--r-md);
-  padding: 12px 14px;
-  background: transparent;
-}
-
-.devbar summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.devbar-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.devbar-links a {
-  font-size: 12.5px;
-  font-weight: 600;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 5px 11px;
-  color: var(--muted);
-  background: var(--card);
 }
