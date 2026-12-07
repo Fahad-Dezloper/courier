@@ -1,0 +1,837 @@
+/* ──────────────────────────────────────────────────────────────
+   Courier — "postal and paper" theme.
+   Every colour, radius and shadow is a custom property on :root
+   so the whole product can be retuned from this one block.
+   ────────────────────────────────────────────────────────────── */
+
+:root {
+  /* surfaces + ink */
+  --paper: #faf8f3;
+  --card: #fffdf8;
+  --ink: #1a1917;
+  --muted: #78746c;
+  --line: #e5e0d6;
+  --kraft: #d9cdb8;
+  --stamp: #b23a2e;
+  --delivered: #2f7d4f;
+
+  /* derived tints (kept here so dark mode can retune them too) */
+  --kraft-soft: #f2ebdd;
+  --stamp-soft: #f7e7e4;
+  --delivered-soft: #e4f0e8;
+  --ink-on-accent: #fffdf8;
+  --field: #fffdf8;
+  --shadow-card: 0 1px 2px rgba(26, 25, 23, 0.04), 0 8px 24px -12px rgba(26, 25, 23, 0.14);
+  --shadow-lift: 0 2px 4px rgba(26, 25, 23, 0.06), 0 24px 48px -20px rgba(26, 25, 23, 0.3);
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #13120f;
+    --card: #1c1a16;
+    --ink: #f3f0e8;
+    --muted: #9c968b;
+    --line: #2e2b24;
+    --kraft: #3b3429;
+    --stamp: #e28074;
+    --delivered: #67bd8c;
+
+    --kraft-soft: #252118;
+    --stamp-soft: #2c1a17;
+    --delivered-soft: #16271d;
+    --ink-on-accent: #13120f;
+    --field: #17160f;
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+    --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.5), 0 24px 48px -20px rgba(0, 0, 0, 0.8);
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #13120f;
+  --card: #1c1a16;
+  --ink: #f3f0e8;
+  --muted: #9c968b;
+  --line: #2e2b24;
+  --kraft: #3b3429;
+  --stamp: #e28074;
+  --delivered: #67bd8c;
+  --kraft-soft: #252118;
+  --stamp-soft: #2c1a17;
+  --delivered-soft: #16271d;
+  --ink-on-accent: #13120f;
+  --field: #17160f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--paper);
+  /* a faint paper tooth, drawn in CSS so there is no image to ship */
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in srgb, var(--ink) 4%, transparent) 1px,
+    transparent 0
+  );
+  background-size: 7px 7px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100dvh;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* Every amount in the product uses these. */
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.01em;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── layout ─────────────────────────────────────────────── */
+
+.shell {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 18px 16px 72px;
+}
+
+.shell-wide {
+  max-width: 560px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0 20px;
+}
+
+.wordmark {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.topbar-note {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ── cards ──────────────────────────────────────────────── */
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.card-pad {
+  padding: 20px;
+}
+
+/* The envelope: a card with a kraft flap folded over the top. */
+.envelope {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.envelope-flap {
+  height: 64px;
+  background: var(--kraft-soft);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+
+.envelope-flap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      135deg,
+      transparent calc(50% - 1px),
+      var(--line) 50%,
+      transparent calc(50% + 1px)
+    )
+    no-repeat;
+  background-size: 50% 100%;
+  opacity: 0.9;
+}
+
+.envelope-flap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  left: 50%;
+  background: linear-gradient(
+      45deg,
+      transparent calc(50% - 1px),
+      var(--line) 50%,
+      transparent calc(50% + 1px)
+    )
+    no-repeat;
+  background-size: 100% 100%;
+  opacity: 0.9;
+}
+
+.envelope-body {
+  padding: 24px 20px 22px;
+}
+
+/* ── type ───────────────────────────────────────────────── */
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+h1.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.sub {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+/* ── amount field ───────────────────────────────────────── */
+
+.amount-field {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 0 2px;
+}
+
+.amount-currency {
+  font-size: 30px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1;
+  padding-top: 6px;
+}
+
+.amount-input {
+  width: 100%;
+  max-width: 260px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-size: 54px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  text-align: center;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-input::placeholder {
+  color: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+/* hide number spinners */
+.amount-input::-webkit-outer-spin-button,
+.amount-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.amount-input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.amount-big {
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.amount-huge {
+  font-size: 60px;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+/* ── chips / rows ───────────────────────────────────────── */
+
+.chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.chip {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.chip:hover {
+  border-color: var(--kraft);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--kraft-soft);
+  border-color: var(--kraft);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.badge-waiting {
+  background: var(--kraft-soft);
+  border-color: var(--kraft);
+  color: color-mix(in srgb, var(--ink) 70%, var(--kraft));
+}
+
+.badge-claimed {
+  background: var(--delivered-soft);
+  border-color: color-mix(in srgb, var(--delivered) 35%, var(--line));
+  color: var(--delivered);
+}
+
+.badge-returned {
+  background: var(--stamp-soft);
+  border-color: color-mix(in srgb, var(--stamp) 30%, var(--line));
+  color: var(--stamp);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  flex: none;
+}
+
+/* ── buttons ────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  padding: 15px 18px;
+  font-size: 16px;
+  font-weight: 650;
+  cursor: pointer;
+  background: var(--ink);
+  color: var(--ink-on-accent);
+  transition: transform 80ms ease, opacity 120ms ease, background 120ms ease;
+  min-height: 52px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* --ink-on-accent flips with the theme so both of these stay legible:
+   near-white on the deep light-mode accents, near-black on the lighter
+   dark-mode accents. */
+.btn-primary {
+  background: var(--stamp);
+  color: var(--ink-on-accent);
+}
+
+.btn-go {
+  background: var(--delivered);
+  color: var(--ink-on-accent);
+}
+
+.btn-quiet {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  border-color: var(--kraft);
+}
+
+.btn-sm {
+  width: auto;
+  min-height: 0;
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: var(--r-sm);
+}
+
+.btn-link {
+  width: auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ── inputs ─────────────────────────────────────────────── */
+
+.input {
+  width: 100%;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 14px 14px;
+  font-size: 17px;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+  min-height: 52px;
+}
+
+.input:focus {
+  border-color: var(--kraft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kraft) 35%, transparent);
+}
+
+.input-code {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+  text-align: center;
+  font-size: 18px;
+}
+
+.input-error,
+.input-error:focus {
+  border-color: var(--stamp);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--stamp) 20%, transparent);
+}
+
+.select {
+  width: 100%;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  font-size: 15px;
+  outline: none;
+}
+
+.field-error {
+  margin: 8px 0 0;
+  color: var(--stamp);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ── copy rows ──────────────────────────────────────────── */
+
+.copyrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 12px 13px;
+  min-width: 0;
+}
+
+.copyrow-value {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copyrow-pass {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copyrow .btn-sm {
+  flex: none;
+}
+
+/* a dashed cut line, like a perforated stub */
+.perf {
+  border: 0;
+  border-top: 1px dashed var(--line);
+  margin: 18px 0;
+}
+
+/* ── list of links ──────────────────────────────────────── */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.list-item:last-child {
+  border-bottom: 0;
+}
+
+.list-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.list-amount {
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.list-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ── stamp mark (decorative) ────────────────────────────── */
+
+.stampmark {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--stamp-soft);
+  border: 1px dashed color-mix(in srgb, var(--stamp) 45%, var(--line));
+  color: var(--stamp);
+  flex: none;
+}
+
+.seal {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--delivered-soft);
+  color: var(--delivered);
+  margin: 0 auto 14px;
+}
+
+/* ── modal ──────────────────────────────────────────────── */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, #1a1917 55%, transparent);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+  animation: fade 160ms ease both;
+}
+
+@media (min-width: 520px) {
+  .scrim {
+    align-items: center;
+  }
+}
+
+.sheet {
+  width: 100%;
+  max-width: 420px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-lift);
+  padding: 24px 22px 20px;
+  animation: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.steps {
+  list-style: none;
+  margin: 18px 0 22px;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.step {
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+}
+
+.step-n {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--kraft-soft);
+  border: 1px solid var(--kraft);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.step-t {
+  font-size: 15px;
+  font-weight: 650;
+  margin: 2px 0 2px;
+}
+
+.step-d {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.45;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* ── spinner ────────────────────────────────────────────── */
+
+.spinner {
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  animation: spin 700ms linear infinite;
+  flex: none;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.skeleton {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-radius: 7px;
+  animation: pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── misc ───────────────────────────────────────────────── */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stack {
+  display: grid;
+  gap: 12px;
+}
+
+/* Grid items are min-width:auto by default, which stops a row holding a long
+   URL from ever shrinking and pushes it out of the card on a phone. */
+.stack > * {
+  min-width: 0;
+}
+
+.center {
+  text-align: center;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--ink-on-accent);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 999px;
+  box-shadow: var(--shadow-lift);
+  z-index: 60;
+  animation: rise 180ms ease both;
+}
+
+.devbar {
+  margin-top: 26px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  background: transparent;
+}
+
+.devbar summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.devbar-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.devbar-links a {
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 11px;
+  color: var(--muted);
+  background: var(--card);
+}
