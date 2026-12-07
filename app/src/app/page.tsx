@@ -11,6 +11,8 @@ import {
 import Image from "next/image";
 import PitchModal, { PITCH_HREF, hasSeenPitch } from "@/components/PitchModal";
 import CopyRow from "@/components/CopyRow";
+import Numpad, { applyKey, clean, type PadKey } from "@/components/Numpad";
+import ThemeToggle from "@/components/ThemeToggle";
 import { Arrow, Lock } from "@/components/icons";
 import {
   CourierError,
@@ -90,21 +92,23 @@ export default function SendPage() {
   }, [measure]);
 
   function onAmountChange(raw: string) {
-    // digits and at most one dot, at most two decimals
-    const cleaned = raw
-      .replace(/[^\d.]/g, "")
-      .replace(/(\..*)\./g, "$1")
-      .replace(/^(\d*\.\d{2}).+$/, "$1");
-    setAmount(cleaned);
+    setAmount(clean(raw));
     setError(null);
   }
+
+  /* The pad and the quick chips write the same state the field does, so all
+     three are always showing the same number. */
+  const onPad = useCallback((key: PadKey) => {
+    setAmount((a) => applyKey(a, key));
+    setError(null);
+  }, []);
 
   function onSenderChange(value: string) {
     setSender(value);
     setSenderLabel(value);
   }
 
-  async function onSend() {
+  const onSend = useCallback(async () => {
     if (tab !== "link" || !valid || sending) return;
     setSending(true);
     setError(null);
@@ -121,7 +125,42 @@ export default function SendPage() {
     } finally {
       setSending(false);
     }
-  }
+  }, [tab, valid, sending, numeric, expiresInHours]);
+
+  /* The pad is the primary way in, but this also runs on a desktop, so the
+     hardware keyboard has to reach the amount even when the focus is sitting
+     on a pad key rather than in the field. Keystrokes aimed at a real input
+     are left alone — that field cleans its own value. */
+  useEffect(() => {
+    if (created) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // the pitch sheet is up: the keyboard belongs to it
+      if (document.querySelector(".scrim")) return;
+
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inField = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
+
+      let key: PadKey | null = null;
+      if (/^[0-9]$/.test(e.key)) key = e.key as PadKey;
+      else if (e.key === "." || e.key === ",") key = ".";
+      else if (e.key === "Backspace") key = "back";
+
+      if (key) {
+        if (inField) return;
+        e.preventDefault();
+        onPad(key);
+        return;
+      }
+
+      // Enter on a focused control is that control's business, not ours
+      if (e.key === "Enter" && !inField && tag !== "BUTTON" && tag !== "A") {
+        void onSend();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [created, onPad, onSend]);
 
   function reset() {
     setCreated(null);
@@ -160,6 +199,7 @@ export default function SendPage() {
             style={{ height: 48, width: "auto" }}
             priority
           />
+          <ThemeToggle />
         </header>
 
         {/* ── one box ──────────────────────────────────────── */}
@@ -221,15 +261,6 @@ export default function SendPage() {
                 >
                   Copy link and passphrase
                 </button>
-                <a
-                  className="btn btn-quiet"
-                  href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  Open WhatsApp
-                  <Arrow size={15} />
-                </a>
                 <button
                   className="btn-link"
                   style={{ margin: "4px auto 0" }}
@@ -309,7 +340,10 @@ export default function SendPage() {
                 </span>
                 <input
                   className="amount-input"
-                  inputMode="decimal"
+                  /* "none" keeps the hardware keyboard working while leaving
+                     the phone's own keypad out of the way: on a touch device
+                     the on-screen pad below is the way in. */
+                  inputMode="none"
                   autoComplete="off"
                   value={amount}
                   onChange={(e) => onAmountChange(e.target.value)}
@@ -338,6 +372,8 @@ export default function SendPage() {
                   </button>
                 ))}
               </div>
+
+              <Numpad onKey={onPad} empty={amount.length === 0} />
 
               <div className="options">
                 <label htmlFor="from">From</label>

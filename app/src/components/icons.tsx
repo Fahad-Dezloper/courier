@@ -82,3 +82,64 @@ export function Arrow({ size = 16, strokeWidth = 1.9 }: P) {
     </svg>
   );
 }
+
+/** A bare chevron, for stepping through things. */
+export function Chevron({
+  size = 16,
+  strokeWidth = 2,
+  dir = "right",
+}: P & { dir?: "left" | "right" }) {
+  return (
+    <svg
+      {...base(size)}
+      strokeWidth={strokeWidth}
+      style={dir === "left" ? { transform: "scaleX(-1)" } : undefined}
+    >
+      <path d="M9.5 5.5 16 12l-6.5 6.5" />
+    </svg>
+  );
+}
+
+export function Close({ size = 18, strokeWidth = 1.9 }: P) {
+  return (
+    <svg {...base(size)} strokeWidth={strokeWidth}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+export function Backspace({ size = 20, strokeWidth = 1.7 }: P) {
+  return (
+    <svg {...base(size)} strokeWidth={strokeWidth}>
+      <path d="M8.4 5.5h10.1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H8.4L2.8 12z" />
+      <path d="M11.6 9.6 16.4 14.4M16.4 9.6 11.6 14.4" />
+    </svg>
+  );
+}
+
+export function Sun({ size = 15, strokeWidth = 1.7 }: P) {
+  return (
+    <svg {...base(size)} strokeWidth={strokeWidth}>
+      <circle cx="12" cy="12" r="4.1" />
+      <path d="M12 2.6v2.3M12 19.1v2.3M2.6 12h2.3M19.1 12h2.3M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6" />
+    </svg>
+  );
+}
+
+export function Moon({ size = 15, strokeWidth = 1.7 }: P) {
+  return (
+    <svg {...base(size)} strokeWidth={strokeWidth}>
+      <path d="M20 14.4A8.5 8.5 0 0 1 9.6 4a8.6 8.6 0 1 0 10.4 10.4z" />
+    </svg>
+  );
+}
+
+/** "Follow the system" — a small display. */
+export function Display({ size = 15, strokeWidth = 1.7 }: P) {
+  return (
+    <svg {...base(size)} strokeWidth={strokeWidth}>
+      <rect x="2.8" y="4.2" width="18.4" height="12.4" rx="2" />
+      <path d="M9 20h6M12 16.6V20" />
+    </svg>
+  );
+}

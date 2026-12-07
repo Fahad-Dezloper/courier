@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Figtree } from "next/font/google";
+import { THEME_BOOT_SCRIPT } from "@/components/ThemeToggle";
 import "./globals.css";
 
 const figtree = Figtree({
@@ -28,8 +29,16 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={figtree.variable}>
-      <body>{children}</body>
+    <html lang="en" className={figtree.variable} suppressHydrationWarning>
+      <body>
+        {/* First thing in the document: sets data-theme from the stored
+            choice before anything is painted. */}
+        <script
+          dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
+          suppressHydrationWarning
+        />
+        {children}
+      </body>
     </html>
   );
 }
