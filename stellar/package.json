@@ -1,0 +1,24 @@
+{
+  "name": "@courier/stellar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Courier transaction engine: send money to someone with no wallet, no account and no XLM.",
+  "main": "src/index.js",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "issue-asset": "node scripts/issue-asset.js",
+    "demo": "node scripts/demo.js",
+    "demo:asset": "node scripts/demo.js --asset",
+    "demo:reclaim": "node scripts/demo-reclaim.js",
+    "status": "node scripts/status.js",
+    "cost": "node scripts/cost.js",
+    "probe:reserve": "node scripts/probe-reserve.js",
+    "edge": "node scripts/edge-cases.js",
+    "verify": "node scripts/verify.js",
+    "probe:auth": "node scripts/probe-authrequired.js"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  }
+}
