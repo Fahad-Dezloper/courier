@@ -46,12 +46,18 @@
   .deck{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,48px) clamp(12px,2.4vw,30px) 90px;
     display:flex;flex-direction:column;gap:clamp(12px,1.7vw,24px)}
 
+  /* Every slide the same height. The floor is tied to the deck's width rather
+     than the window's height, because that is what the content is sized from:
+     the slides stop growing once the deck hits its 1240px cap, and so does
+     this. It is set a little above the tallest slide's content at each width,
+     so all eleven land on exactly this height. A slide that ever outgrows it
+     still expands rather than clipping. */
   .s{background:var(--card);border-radius:clamp(16px,1.8vw,26px);padding:var(--pad);
-    min-height:clamp(340px,62vh,640px);display:flex;flex-direction:column;position:relative;
+    min-height:clamp(380px,64vw,800px);display:flex;flex-direction:column;position:relative;
     box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 28px -22px rgba(0,0,0,.3)}
   .s.dk{background:var(--dark);color:#fff}
   .s.dk .sub{color:#92928d}
-  .s.dk .kicker{color:#fff}
+  .s.dk .kicker{color:#b4b4ae}
   .s.ctr{align-items:center;justify-content:center;text-align:center}
 
   /* ——— brand mark ——— */
@@ -64,16 +70,26 @@
   /* ——— display type ——— */
   h1{font-family:var(--display);font-size:clamp(50px,9vw,118px);font-weight:700;
     letter-spacing:-.05em;line-height:.9;margin:0}
-  h2{font-family:var(--display);font-size:clamp(34px,5.8vw,76px);font-weight:700;
-    letter-spacing:-.045em;line-height:.98;margin:0;max-width:17ch}
+  /* One statement on one line. These used to be split in two with a <br>,
+     which read as two fragments stacked rather than a sentence. Nothing is
+     force-broken now, and `text-wrap:balance` keeps any line that does have
+     to wrap on a narrow screen from leaving one orphaned word. */
+  h2{font-family:var(--display);font-size:clamp(30px,4.6vw,62px);font-weight:700;
+    letter-spacing:-.045em;line-height:1;margin:0;text-wrap:balance}
+  /* A headline in a half-width column gets a size scaled to that column,
+     rather than the full-width size and an unavoidable wrap. */
+  .two h2{font-size:clamp(28px,3.9vw,52px)}
   /* Every slide's label. It is a direct child of the section on all of them,
      so it lands at exactly the same offset from the top-left corner on every
      slide. The leading rule is what makes it read as a label rather than
      stray small text. */
-  .kicker{font-family:var(--display);font-size:12px;letter-spacing:.18em;text-transform:uppercase;
-    color:var(--ink);font-weight:700;margin:0 0 clamp(16px,2vw,24px);
-    display:flex;align-items:center;gap:10px}
-  .kicker::before{content:"";width:22px;height:2px;background:currentColor;flex:none;border-radius:1px}
+  .kicker{font-family:var(--display);font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--mute);font-weight:700;margin:0 0 clamp(16px,2vw,24px);
+    display:inline-flex;align-items:center;align-self:flex-start;
+    padding:6px 12px 5px;border-radius:999px;
+    /* Mixed off the label's own colour, so one rule covers the light slides
+       and the dark one without a second declaration. */
+    border:1px dashed color-mix(in srgb, currentColor 42%, transparent)}
   /* the grid supplies its own top margin; the kicker already spaced it */
   .kicker + .two{margin-top:0}
   .sub{font-size:clamp(16px,1.7vw,23px);color:var(--mute);margin:clamp(16px,2vw,24px) 0 0;
@@ -99,16 +115,26 @@
 
   /* ——— product shots ——— */
   .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,1.8vw,26px);
-    margin-top:clamp(24px,3.2vw,40px);flex:1;align-content:start}
+    margin-top:clamp(20px,2.6vw,34px);flex:1;align-content:start}
   .shot{min-width:0;display:flex;flex-direction:column}
-  .shot .fr{background:var(--well);border:1px solid var(--line);
-    border-radius:clamp(14px,1.7vw,22px);aspect-ratio:3/4;
-    display:flex;align-items:center;justify-content:center;
-    padding:clamp(8px,1.1vw,15px);overflow:hidden}
-  .shot .fr img{max-width:100%;max-height:100%;min-height:0;width:auto;height:auto;
-    display:block;border-radius:9px}
-  .shot .cap{font-family:var(--display);font-size:clamp(14px,1.6vw,20px);font-weight:600;
-    letter-spacing:-.035em;line-height:1.15;margin-top:clamp(10px,1.2vw,16px)}
+  /* A plate the screen sits on, not a frame around it. No border: the grey
+     already separates it from the slide, and an outline on top of the
+     screenshot's own rounded corner reads as two frames.
+     The screen is anchored to the top and runs off the bottom edge, which is
+     what makes it read as zoomed in on the part that matters rather than as a
+     whole phone shrunk until nothing can be read. */
+  .shot .fr{background:var(--well);border-radius:clamp(16px,1.9vw,24px);
+    aspect-ratio:1;overflow:hidden;
+    padding:clamp(13px,1.5vw,20px) clamp(13px,1.5vw,20px) 0;
+    display:flex;align-items:flex-start;justify-content:center}
+  .shot .fr img{width:100%;height:auto;display:block;
+    border-radius:clamp(8px,1vw,13px);
+    box-shadow:0 1px 2px rgba(0,0,0,.05),0 12px 26px -18px rgba(0,0,0,.45)}
+  /* Caption under the plate: a grey step number, then the step. */
+  .shot .cap{display:flex;align-items:baseline;gap:9px;
+    font-family:var(--display);font-size:clamp(14px,1.6vw,20px);font-weight:600;
+    letter-spacing:-.035em;line-height:1.15;margin-top:clamp(11px,1.3vw,17px)}
+  .shot .capn{color:var(--faint);font-weight:700;flex:none}
 
   /* ——— value rows ——— */
   .rows{border-top:1px solid var(--line)}
@@ -209,7 +235,7 @@
       margin-inline:calc(var(--pad) * -1);padding-inline:var(--pad)}
     .shots::-webkit-scrollbar{display:none}
     .shot{flex:0 0 66%;scroll-snap-align:start}
-    .shot .fr{padding:8px}
+    .shot .fr{padding:10px 10px 0}
     .shot .cap{margin-top:10px}
   }
   @media print{ body{background:#fff} .s{break-inside:avoid;box-shadow:none;border:1px solid #ddd} .deck{gap:12px} }
@@ -229,7 +255,7 @@
 <!-- 2 PROBLEM -->
 <section class="s">
   <p class="kicker">The problem</p>
-  <h2>Money only reaches<br>people who are ready.</h2>
+  <h2>Money only reaches the ready</h2>
   <div class="gr">
 
     <div class="g">
@@ -296,7 +322,7 @@
   <p class="kicker">Market</p>
   <div class="two">
     <div>
-      <h2>The rails<br>are built.</h2>
+      <h2>The rails are built</h2>
       <p class="sub">Hardly anyone can reach them.</p>
     </div>
     <div class="st" style="margin-top:0">
@@ -313,19 +339,19 @@
 <!-- 4 SOLUTION -->
 <section class="s">
   <p class="kicker">The solution</p>
-  <h2>Send a link.<br>That's it.</h2>
+  <h2>Send a link</h2>
   <div class="shots">
     <div class="shot">
       <div class="fr"><img src="01-send.png" alt="Courier send screen with $25 entered"></div>
-      <div class="cap">You send</div>
+      <div class="cap"><span class="capn">1</span>You send</div>
     </div>
     <div class="shot">
       <div class="fr"><img src="02-claim.png" alt="What the recipient sees when they open the link"></div>
-      <div class="cap">They open it</div>
+      <div class="cap"><span class="capn">2</span>They open it</div>
     </div>
     <div class="shot">
       <div class="fr"><img src="03-done.png" alt="The money is claimed and now theirs"></div>
-      <div class="cap">It is theirs</div>
+      <div class="cap"><span class="capn">3</span>It is theirs</div>
     </div>
   </div>
   <p class="note">No app, no seed phrase. Unclaimed? <b>It comes back.</b></p>
@@ -335,7 +361,7 @@
 <!-- 5 MORE THAN THAT -->
 <section class="s">
   <p class="kicker">And more</p>
-  <h2>One link.<br>Six things.</h2>
+  <h2>One link, six things</h2>
   <div class="gr">
 
     <div class="g">
@@ -394,7 +420,7 @@
   <p class="kicker">Why Stellar</p>
   <div class="two">
     <div>
-      <h2>Only possible<br>here.</h2>
+      <h2>Only possible here</h2>
     </div>
     <div class="rows">
       <div class="row"><span class="t">Claimable balances</span><span class="v">Pay a key that doesn't exist</span></div>
@@ -431,7 +457,7 @@
 <!-- 8 OPPORTUNITY -->
 <section class="s">
   <p class="kicker">Opportunity</p>
-  <h2 style="max-width:none">One consumer crypto app<br>really worked.</h2>
+  <h2>One consumer crypto app worked</h2>
   <div class="two" style="align-items:center">
     <div>
       <p class="big xl">$8bn</p>
@@ -450,7 +476,7 @@
 <!-- 9 LAUNCHPAD -->
 <section class="s">
   <p class="kicker">Stellar India Launchpad &middot; 15&ndash;30 December</p>
-  <h2>Fifteen days.<br>Mainnet on day&nbsp;10.</h2>
+  <h2>Mainnet on day&nbsp;10</h2>
   <div class="tl">
     <div class="tli"><span class="d">DAY 1&ndash;3</span><span class="w">Claim engine on testnet</span></div>
     <div class="tli"><span class="d">DAY 4&ndash;7</span><span class="w">The claim page</span></div>
@@ -469,7 +495,7 @@
 </section>
 
 <!-- 11 QR -->
-<section class="s ctr" style="min-height:clamp(330px,52vh,540px)">
+<section class="s ctr">
   <div id="qr"><div class="fb">courier.cash</div></div>
   <p class="dom">Scan it. Get paid.</p>
   <p class="scanline">Claim 3 testnet XLM on your phone, in about thirty seconds.</p>
