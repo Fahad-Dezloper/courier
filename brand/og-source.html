@@ -45,36 +45,29 @@
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     padding:64px 72px;position:relative}
 
-  img.mark{width:104px;height:auto;display:block;margin-bottom:30px}
+  /* Three things and nothing else: the mark, the name, and the one line that
+     says what it does. A share card is read in about a second at the size of
+     a playing card, so anything a reader has to choose between is a thing
+     they will read none of. */
+  img.mark{width:118px;height:auto;display:block;margin-bottom:34px}
 
-  h1{font-family:var(--display);font-size:118px;font-weight:700;
+  h1{font-family:var(--display);font-size:124px;font-weight:700;
     letter-spacing:-.055em;line-height:.88}
 
-  /* Broken by hand on the comma, the way the deck cover breaks it, rather
-     than wherever the measure happens to run out. */
-  p.lede{font-size:31px;line-height:1.3;color:var(--mute);margin-top:22px;
-    text-align:center;font-weight:500;letter-spacing:-.015em}
-
-  /* The three verbs, set the way the deck sets a slide label. */
-  .verbs{position:absolute;left:0;right:0;bottom:46px;
-    display:flex;align-items:center;justify-content:center;gap:16px;
-    font-family:var(--display);font-size:16px;font-weight:700;
-    letter-spacing:.2em;text-transform:uppercase;color:#fff}
-  .verbs span{opacity:.34;font-size:13px;letter-spacing:0}
-
-  .dom{position:absolute;top:46px;right:56px;font-family:var(--display);
-    font-size:19px;font-weight:600;letter-spacing:-.01em;color:var(--faint)}
+  /* Broken by hand on the sentence, not wherever the measure runs out. Set
+     larger than a subtitle usually is, because with the verb row and the
+     domain gone it is carrying the whole claim on its own. */
+  p.lede{font-family:var(--display);font-size:40px;line-height:1.22;
+    color:var(--mute);margin-top:26px;text-align:center;font-weight:500;
+    letter-spacing:-.03em}
+  p.lede b{color:#fff;font-weight:500}
 </style>
 </head>
 <body>
  <div class="stage">
-  <p class="dom">courier.cash</p>
-
   <img class="mark" src="courier-mark-4k-white.png" alt="">
   <h1>Courier</h1>
-  <p class="lede">Money that reaches people,<br>not addresses.</p>
-
-  <div class="verbs">Send <span>&bull;</span> Request <span>&bull;</span> Claim</div>
+  <p class="lede"><b>Send money to anyone.</b><br>Even if they have nothing.</p>
  </div>
 </body>
 </html>

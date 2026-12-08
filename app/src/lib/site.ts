@@ -13,14 +13,36 @@ export const SITE_ORIGIN = "https://www.courier.cash";
 
 export const SITE_URL = new URL(SITE_ORIGIN);
 
-/** What Courier is, in the length a search result will actually print. */
+/**
+ * The title, at the length a result row can actually print. Google gives a
+ * title about 580px, which runs out near 60 characters; under about 40 and
+ * the row is shorter than its neighbours for no reason.
+ */
+export const SITE_TITLE =
+  "Courier · send money by link. No wallet, no app needed.";
+
+/**
+ * Two descriptions, because the two places have different budgets.
+ *
+ * A search result prints about 155 characters, so this one can afford the
+ * full argument.
+ */
 export const SITE_DESCRIPTION =
   "Send money as a link. Whoever opens it needs no wallet, no app and no account. If they never open it, it comes back to you. Built on Stellar.";
+
+/**
+ * A link preview is tighter, and tightest on a phone: most unfurlers show
+ * around 125 characters and cut the rest mid-word. So this is the same claim
+ * with the subordinate clauses taken out, and it ends on a full stop rather
+ * than on an ellipsis someone else chose.
+ */
+export const SOCIAL_DESCRIPTION =
+  "Send money as a link. No wallet, no app, no account. Unclaimed money comes back to you. Built on Stellar.";
 
 /** The share card, 1200x630. Regenerate from brand/og-source.html. */
 export const OG_IMAGE = {
   url: "/og.png",
   width: 1200,
   height: 630,
-  alt: "Courier. Money that reaches people, not addresses.",
+  alt: "Courier. Send money to anyone, even if they have nothing.",
 } as const;

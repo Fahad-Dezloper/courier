@@ -2,7 +2,13 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import BottomBar from "@/components/BottomBar";
 import { THEME_BOOT_SCRIPT } from "@/components/ThemeToggle";
-import { OG_IMAGE, SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
+import {
+  OG_IMAGE,
+  SITE_DESCRIPTION,
+  SITE_TITLE,
+  SITE_URL,
+  SOCIAL_DESCRIPTION,
+} from "@/lib/site";
 import "./globals.css";
 
 /* Two faces, one pairing.
@@ -32,7 +38,7 @@ export const metadata: Metadata = {
   // every relative URL below resolves against this, including the share card
   metadataBase: SITE_URL,
   title: {
-    default: "Courier · send money by link",
+    default: SITE_TITLE,
     // every other page says its own thing and gets the name appended
     template: "%s · Courier",
   },
@@ -52,15 +58,17 @@ export const metadata: Metadata = {
     type: "website",
     url: "/",
     siteName: "Courier",
-    title: "Courier · send money by link",
-    description: SITE_DESCRIPTION,
+    // A preview already shows the site name beside it, so the card's own
+    // title does not need to repeat it and can spend the room on the claim.
+    title: "Send money to anyone, even if they have nothing",
+    description: SOCIAL_DESCRIPTION,
     images: [OG_IMAGE],
     locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Courier · send money by link",
-    description: SITE_DESCRIPTION,
+    title: "Send money to anyone, even if they have nothing",
+    description: SOCIAL_DESCRIPTION,
     images: [OG_IMAGE.url],
   },
   robots: {
