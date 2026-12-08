@@ -189,9 +189,28 @@
     .addr{font-size:10px;padding:6px 7px}
     .stat .n{font-size:34px}
     .st{gap:16px}
-    .shots{grid-template-columns:1fr;gap:18px}
-    .shot .fr{aspect-ratio:auto;padding:10px}
-    .shot .fr img{max-width:100%;width:100%}
+    /* Three phone screenshots, stacked one per row at full width, made this
+       one slide 1,587px tall on a 375px screen: four times its neighbours and
+       nearly two screenfuls for a single idea. Shrinking them to a third of
+       the width each would have fitted, but a phone UI at 104px wide is a
+       grey smudge, and the whole point of the slide is that the product is
+       real.
+
+       So it becomes a swipeable strip instead. Each frame is wide enough to
+       read, the next one peeks in from the right so there is no doubt the
+       strip moves, and the slide comes back to the height of every other
+       slide in the deck. */
+    .shots{display:flex;gap:12px;flex:none;
+      overflow-x:auto;overscroll-behavior-x:contain;
+      scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;
+      scrollbar-width:none;
+      /* bled to the card's edges so the peek reads as more to come, rather
+         than as a frame that got cut off */
+      margin-inline:calc(var(--pad) * -1);padding-inline:var(--pad)}
+    .shots::-webkit-scrollbar{display:none}
+    .shot{flex:0 0 66%;scroll-snap-align:start}
+    .shot .fr{padding:8px}
+    .shot .cap{margin-top:10px}
   }
   @media print{ body{background:#fff} .s{break-inside:avoid;box-shadow:none;border:1px solid #ddd} .deck{gap:12px} }
 </style>
