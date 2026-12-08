@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import Image from "next/image";
 import Link from "next/link";
-import { Alert, Arrow, Check, Envelope, Lock } from "@/components/icons";
+import Countdown from "@/components/Countdown";
+import CopyRow from "@/components/CopyRow";
+import { Alert, Arrow, Check } from "@/components/icons";
 import {
   CourierError,
   claimFunds,
@@ -101,149 +104,189 @@ export default function ClaimPage() {
   }
 
   return (
-    <div className="shell">
-      <header className="topbar">
-        <span style={{ color: "var(--stamp)", display: "grid" }}>
-          <Envelope size={21} />
-        </span>
+    <div className="shell shell-centred">
+      {/* The real mark, not the envelope glyph that used to stand in for it,
+          and centred: this page is one card and a name above it. The network
+          badge has gone from here because the line under the amount already
+          says which network this is, and saying it twice on a page with four
+          lines on it is a quarter of the page. */}
+      <header className="topbar topbar-centred">
+        <Image
+          className="mark mark-light"
+          src="/courier-mark-4k.png"
+          alt=""
+          width={3767}
+          height={4096}
+          sizes="24px"
+          style={{ height: 24, width: "auto" }}
+          priority
+        />
+        <Image
+          className="mark mark-dark"
+          src="/courier-mark-4k-white.png"
+          alt=""
+          width={3767}
+          height={4096}
+          sizes="24px"
+          style={{ height: 24, width: "auto" }}
+          priority
+        />
         <span className="wordmark">Courier</span>
-        {/* A recipient is owed the truth about which network this is before
-            they decide the money is theirs. */}
-        <span className="badge" style={{ marginLeft: "auto" }}>
-          Stellar testnet
-        </span>
       </header>
 
       {screen.kind === "loading" ? <Loading /> : null}
 
+      {/* The flap that used to sit on top of this card drew two diagonal lines
+          in a grey band to suggest an envelope. Nobody read it as an envelope;
+          it read as an empty box above the money. Gone. */}
       {screen.kind === "offer" ? (
-        <section className="envelope">
-          <div className="envelope-flap" />
-          <div className="envelope-body center">
-            <p className="eyebrow">{who(screen.status.senderLabel)} sent you</p>
-            <div className="amount-huge num" style={{ margin: "10px 0 2px" }}>
-              {money(screen.status.amount)}
-            </div>
-            <p className="sub" style={{ marginTop: 0 }}>
-              Stellar testnet XLM, yours to keep
-            </p>
+        <section className="card card-pad center">
+          <p className="eyebrow">{who(screen.status.senderLabel)} sent you</p>
+          <div className="amount-huge num" style={{ margin: "10px 0 2px" }}>
+            {money(screen.status.amount)}
+          </div>
+          <p className="sub" style={{ marginTop: 0 }}>
+            Stellar testnet XLM, yours to keep
+          </p>
 
-            <div style={{ marginTop: 26, textAlign: "left" }}>
-              <label className="label" htmlFor="pass">
-                Passphrase from {who(screen.status.senderLabel)}
-              </label>
-              <input
-                id="pass"
-                className={`input input-code${problem ? " input-error" : ""}`}
-                value={passphrase}
-                onChange={(e) => {
-                  setPassphrase(e.target.value);
-                  setProblem(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") onClaim();
-                }}
-                placeholder="four short words"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-invalid={Boolean(problem)}
-                aria-describedby={problem ? "pass-problem" : undefined}
-              />
-              {problem ? (
-                <p className="field-error" id="pass-problem" role="alert">
-                  {problem}
-                </p>
-              ) : null}
-            </div>
+          <div style={{ marginTop: 24 }}>
+            <label className="label label-centred" htmlFor="pass">
+              Passphrase
+            </label>
+            <input
+              id="pass"
+              className={`input input-code input-centred${problem ? " input-error" : ""}`}
+              value={passphrase}
+              onChange={(e) => {
+                setPassphrase(e.target.value);
+                setProblem(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") onClaim();
+              }}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={Boolean(problem)}
+              aria-describedby={problem ? "pass-problem" : undefined}
+            />
+            {problem ? (
+              <p className="field-error center" id="pass-problem" role="alert">
+                {problem}
+              </p>
+            ) : null}
+          </div>
 
-            <button
-              className="btn btn-go"
-              style={{ marginTop: 16 }}
-              onClick={onClaim}
-              disabled={claiming}
-            >
-              {claiming ? (
-                <>
-                  <span className="spinner" />
-                  Collecting
-                </>
-              ) : (
-                <>Collect {money(screen.status.amount)}</>
-              )}
-            </button>
+          <button
+            className="btn btn-go"
+            style={{ marginTop: 16 }}
+            onClick={onClaim}
+            disabled={claiming}
+          >
+            {claiming ? (
+              <>
+                <span className="spinner" />
+                Collecting
+              </>
+            ) : (
+              <>Collect {money(screen.status.amount)}</>
+            )}
+          </button>
 
-            {/* The one fact a recipient actually needs before deciding: how
-                long they have. Everything else this used to say, they can see
-                for themselves by being here. */}
-            <p className="hint" style={{ marginTop: 16 }}>
-              Held for you until{" "}
-              {new Date(screen.status.expiresAt).toLocaleString(undefined, {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}
-              .
-            </p>
+          {/* Was a date in a sentence, which tells you nothing you can feel.
+              A clock that is visibly running does, and it turns amber under
+              six hours and red under one. */}
+          <div style={{ marginTop: 16 }}>
+            <Countdown to={screen.status.expiresAt} />
           </div>
         </section>
       ) : null}
 
       {screen.kind === "done" ? (
         <section className="card card-pad center" aria-live="polite">
-          <div className="seal">
+          <div className="seal seal-ok">
             <Check size={30} />
           </div>
-          <h1 className="title">It is yours</h1>
-          <div
-            className="amount-big num"
-            style={{ margin: "14px 0 4px", color: "var(--delivered)" }}
-          >
+          <h1 className="title">Claimed</h1>
+          <div className="amount-big num" style={{ margin: "12px 0 4px" }}>
             {money(screen.result.amount)}
           </div>
-          {/* The moment the money arrives is the wrong moment for an essay.
-              Who sent it, and a way to check it is real. Anyone who wants the
-              mechanism can open the details below; the testnet badge in the
-              topbar carries the disclosure that has to be seen. */}
           <p className="sub" style={{ marginTop: 0 }}>
-            From {who(screen.status.senderLabel)}.
+            from {who(screen.status.senderLabel)}
           </p>
 
           <a
             className="btn btn-quiet"
-            style={{ marginTop: 20 }}
+            style={{ marginTop: 18 }}
             href={explorerTx(screen.result.txHash)}
             target="_blank"
             rel="noreferrer noopener"
           >
-            View the transaction
+            See the transaction
             <Arrow size={15} />
           </a>
 
-          <details style={{ marginTop: 14, textAlign: "left" }}>
-            {/* Named for the question people actually arrive with, rather
-                than "technical details", which reads as "not for you". */}
-            <summary className="eyebrow" style={{ cursor: "pointer" }}>
-              Where this money sits now
-            </summary>
-            <p className="hint" style={{ marginTop: 10 }}>
-              In a Stellar account the claim created for you:
-            </p>
-            <p className="hint mono" style={{ marginTop: 6, wordBreak: "break-all" }}>
-              <a
-                href={explorerAccount(screen.result.recipientPublicKey)}
-                target="_blank"
-                rel="noreferrer noopener"
-                style={{ textDecoration: "underline", textUnderlineOffset: 3 }}
-              >
-                {screen.result.recipientPublicKey}
-              </a>
-            </p>
-            <p className="hint" style={{ marginTop: 8 }}>
-              Its secret key is not stored anywhere. It is computed from this
-              link and your passphrase together, so keep both and the account
-              stays yours alone.
-            </p>
-          </details>
+          <hr className="perf" />
+
+          {/* The question this screen used to leave hanging. "A Stellar
+              account the claim created for you" is true and tells a reader
+              nothing they can act on: they do not know whether they have a
+              wallet, whether Courier is holding the money, or how to spend
+              it. So it answers all three, and then hands over the key, which
+              is the only thing that makes the answer usable. */}
+          <p className="eyebrow">Where your money is</p>
+          <p className="hint" style={{ marginTop: 8 }}>
+            In a Stellar account that is yours, opened by this claim. Not a
+            Courier balance: Courier is not a signer on it and cannot move it.
+          </p>
+
+          <div className="stack" style={{ marginTop: 16, textAlign: "left" }}>
+            <CopyRow
+              label="Account"
+              value={screen.result.recipientPublicKey}
+              display={`${screen.result.recipientPublicKey.slice(0, 10)}…${screen.result.recipientPublicKey.slice(-6)}`}
+            />
+            <CopyRow
+              label="Account key"
+              variant="passphrase"
+              secret
+              value={screen.result.recipientSecret}
+            />
+          </div>
+
+          <p className="hint" style={{ marginTop: 14 }}>
+            Paste the account key into any Stellar wallet, Freighter or Lobstr
+            for instance, and the money is there to spend. Courier does not
+            store it: it is computed from this link and your passphrase, so
+            those two together always produce it again.
+          </p>
+
+          <p
+            className="hint"
+            style={{
+              marginTop: 12,
+              display: "flex",
+              gap: 7,
+              justifyContent: "center",
+              color: "var(--late)",
+            }}
+          >
+            <span style={{ marginTop: 1, flex: "none" }}>
+              <Alert size={14} />
+            </span>
+            Anyone who has that key can spend the money.
+          </p>
+
+          <p className="hint" style={{ marginTop: 14 }}>
+            <a
+              href={explorerAccount(screen.result.recipientPublicKey)}
+              target="_blank"
+              rel="noreferrer noopener"
+              style={{ textDecoration: "underline", textUnderlineOffset: 3 }}
+            >
+              See the account on the ledger
+            </a>
+          </p>
         </section>
       ) : null}
 
@@ -297,31 +340,14 @@ export default function ClaimPage() {
         </p>
       ) : null}
 
-      {screen.kind === "offer" ? (
-        <p
-          className="hint center"
-          style={{
-            marginTop: 18,
-            display: "flex",
-            gap: 7,
-            justifyContent: "center",
-          }}
-        >
-          <span style={{ marginTop: 1, flex: "none" }}>
-            <Lock size={14} />
-          </span>
-          Only someone with the passphrase can collect this.
-        </p>
-      ) : null}
     </div>
   );
 }
 
 function Loading() {
   return (
-    <section className="envelope" aria-busy="true" aria-label="Opening the link">
-      <div className="envelope-flap" />
-      <div className="envelope-body center">
+    <section className="card" aria-busy="true" aria-label="Opening the link">
+      <div className="card-pad center">
         <div
           className="skeleton"
           style={{ height: 13, width: 120, margin: "4px auto 18px" }}

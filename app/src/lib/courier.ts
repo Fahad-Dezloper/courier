@@ -67,6 +67,9 @@ export type ClaimFundsInput = {
 
 export type ClaimFundsResult = {
   recipientPublicKey: string;
+  /** The claimed account's own secret, so the money can actually be spent.
+   *  Held in memory for the life of the screen and never written anywhere. */
+  recipientSecret: string;
   amount: number;
   txHash: string;
 };
@@ -226,6 +229,7 @@ export async function claimFunds({
 
   const result = await call<{
     recipientPublicKey: string;
+    recipientSecret: string;
     amount: string;
     txHash: string;
   }>(`/api/claims/${encodeURIComponent(balanceId)}/claim`, {
@@ -235,6 +239,7 @@ export async function claimFunds({
 
   return {
     recipientPublicKey: result.recipientPublicKey,
+    recipientSecret: result.recipientSecret,
     amount: Number(result.amount),
     txHash: result.txHash,
   };

@@ -10,6 +10,13 @@ type Props = {
   variant?: "link" | "passphrase";
   label: string;
   onCopied?: (label: string) => void;
+  /**
+   * Keep the value off the screen until it is asked for. Copy still works
+   * while it is hidden, which is the case worth optimising: pasting a secret
+   * key straight into a wallet never needs it rendered at all, and a key that
+   * was never drawn cannot be read over a shoulder or caught by a screenshot.
+   */
+  secret?: boolean;
 };
 
 /**
@@ -23,8 +30,11 @@ export default function CopyRow({
   variant = "link",
   label,
   onCopied,
+  secret = false,
 }: Props) {
   const [done, setDone] = useState(false);
+  const [shown, setShown] = useState(false);
+  const hidden = secret && !shown;
 
   async function handle() {
     const ok = await copyText(value);
@@ -41,9 +51,19 @@ export default function CopyRow({
         <span className="label" style={{ margin: 0 }}>
           {label}
         </span>
+        {secret ? (
+          <button
+            className="btn btn-quiet btn-sm"
+            style={{ marginLeft: "auto" }}
+            onClick={() => setShown((s) => !s)}
+            aria-pressed={shown}
+          >
+            {shown ? "Hide" : "Show"}
+          </button>
+        ) : null}
         <button
           className="btn btn-quiet btn-sm"
-          style={{ marginLeft: "auto" }}
+          style={{ marginLeft: secret ? undefined : "auto" }}
           onClick={handle}
           aria-label={`Copy ${label.toLowerCase()}`}
         >
@@ -58,8 +78,11 @@ export default function CopyRow({
         </button>
       </div>
       <div className="copyrow">
-        <span className={variant === "link" ? "copyrow-value" : "copyrow-pass"}>
-          {display ?? value}
+        <span
+          className={variant === "link" ? "copyrow-value" : "copyrow-pass"}
+          aria-label={hidden ? `${label}, hidden` : undefined}
+        >
+          {hidden ? "•".repeat(24) : (display ?? value)}
         </span>
       </div>
     </div>

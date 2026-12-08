@@ -23,6 +23,14 @@
   --kraft-soft: #ededed;
   --stamp-soft: #ededed;
   --delivered-soft: #ededed;
+
+  /* The only colour in an otherwise monochrome product, and deliberately so:
+     it is spent on the two states a reader must take in without reading
+     words, the countdown and the claimed seal. Everywhere else, grey. */
+  --ok: #157a3c;
+  --warn: #9a5b00;
+  --late: #a3281e;
+
   --ink-on-accent: #ffffff;
   --field: #ffffff;
   --shadow-card: 0 1px 1px rgba(15, 15, 15, 0.03), 0 10px 24px -16px rgba(15, 15, 15, 0.22);
@@ -78,6 +86,13 @@
     --kraft-soft: #1e1e1e;
     --stamp-soft: #1e1e1e;
     --delivered-soft: #1e1e1e;
+
+    /* Lifted well off the hue of the light values: the same green on #141414
+       reads as almost black. */
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --late: #f87171;
+
     --ink-on-accent: #0a0a0a;
     --field: #101010;
     --dot-ink: 9%;
@@ -98,6 +113,9 @@
   --kraft-soft: #1e1e1e;
   --stamp-soft: #1e1e1e;
   --delivered-soft: #1e1e1e;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --late: #f87171;
   --ink-on-accent: #0a0a0a;
   --field: #101010;
   --dot-ink: 9%;
@@ -211,6 +229,35 @@ h1.title,
 
 .shell-wide {
   max-width: 560px;
+}
+
+/* A recipient arrives with one card and nothing else, so it sits in the
+   middle of the screen rather than hanging from the top with the rest of the
+   viewport empty underneath it. Falls back to top-aligned the moment the
+   content is taller than the screen, which is what `justify-content: center`
+   on an overflowing flex column would break. */
+.shell-centred {
+  min-height: calc(100dvh - var(--bar-h) - 24px);
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+}
+
+/* The claim page is one card with a name over it, so the name goes over the
+   middle of it rather than off to one side. */
+.topbar-centred {
+  justify-content: center;
+}
+
+.label-centred {
+  display: block;
+  text-align: center;
+}
+
+/* A passphrase is four short words, which look wrong ranged left in a box
+   twice their width. Centred, the field reads as a thing to fill in. */
+.input-centred {
+  text-align: center;
 }
 
 .topbar {
@@ -1145,6 +1192,69 @@ h1.title {
   background: var(--delivered-soft);
   color: var(--delivered);
   margin: 0 auto 14px;
+}
+
+/* The claimed seal: filled green with a white tick, rather than a grey disc
+   with a dark one. This is the single moment the product has to feel like it
+   worked, and grey does not say "worked". */
+.seal-ok {
+  background: var(--ok);
+  color: #ffffff;
+}
+
+/* ── the countdown ──────────────────────────────────────── */
+
+/* A label and a clock on one centred line. The colour comes from the tone
+   class the component picks; nothing here decides when the time is short. */
+.countdown {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.countdown-label {
+  font-weight: 500;
+}
+
+.countdown-clock {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  /* the digits roll vertically, so a clipped line-height cuts them off */
+  line-height: 1.25;
+}
+
+.countdown-colon {
+  opacity: 0.45;
+  padding: 0 1px;
+}
+
+.countdown-unit {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.6;
+  margin: 0 5px 0 1px;
+}
+
+.countdown-ok .countdown-clock {
+  color: var(--ok);
+}
+
+.countdown-warn .countdown-clock {
+  color: var(--warn);
+}
+
+.countdown-late .countdown-clock,
+.countdown-late .countdown-label {
+  color: var(--late);
 }
 
 /* ── modal ──────────────────────────────────────────────── */

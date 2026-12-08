@@ -87,6 +87,14 @@ export async function POST(
 
     return ok({
       recipientPublicKey: result.recipientPublicKey,
+      /* The account's own key, handed back to the person who just proved they
+         own it. This is not a new disclosure: the caller posted both halves of
+         the split key a moment ago, and this secret is a pure function of
+         those two, so they could derive it themselves with the constants in
+         derive.ts. Without it the money is theirs on the ledger and unusable
+         everywhere else, because nothing in the product would ever let them
+         sign with it. Never stored, here or in the browser. */
+      recipientSecret: recipient.secret(),
       amount: result.amount,
       txHash: result.txHash,
       operations: result.operations,

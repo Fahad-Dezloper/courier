@@ -12,7 +12,7 @@ import Image from "next/image";
 import PitchModal, { PITCH_HREF, hasSeenPitch } from "@/components/PitchModal";
 import CopyRow from "@/components/CopyRow";
 import Numpad, { applyKey, clean, type PadKey } from "@/components/Numpad";
-import { Arrow, Lock } from "@/components/icons";
+import { Arrow } from "@/components/icons";
 import {
   CourierError,
   createClaim,
@@ -208,15 +208,18 @@ export default function SendPage() {
           {created ? (
             /* ── the link is made ───────────────────────────── */
             <>
-              <p className="eyebrow">Ready to send</p>
-              <h1 className="title" style={{ marginTop: 6 }}>
-                <span className="num">{money(createdAmount)}</span> is waiting
-              </h1>
-              <p className="sub">
-                Send both lines to whoever you like. They need nothing else.
-                This is Stellar testnet, so the XLM is test money. The
-                transaction is real.
-              </p>
+              {/* Was an eyebrow, a headline that said the amount "is
+                  waiting", and three sentences explaining the network and
+                  what to do with the two rows below. The rows are labelled
+                  Link and Passphrase and there is a button that copies both,
+                  so none of that sentence was carrying anything. What is left
+                  is the network and the amount, centred. */}
+              <div className="center">
+                <p className="eyebrow">Stellar testnet</p>
+                <h1 className="title num" style={{ marginTop: 6 }}>
+                  {money(createdAmount)}
+                </h1>
+              </div>
 
               <div className="stack" style={{ marginTop: 20 }}>
                 <CopyRow
@@ -236,30 +239,14 @@ export default function SendPage() {
                 />
               </div>
 
-              <p
-                className="hint"
-                style={{
-                  marginTop: 14,
-                  display: "flex",
-                  gap: 8,
-                  alignItems: "flex-start",
-                }}
-              >
-                <span style={{ marginTop: 1, flex: "none" }}>
-                  <Lock size={15} />
-                </span>
-                The passphrase is not part of the link, so a link on its own is
-                not enough to take the money.
-              </p>
-
-              <p className="hint" style={{ marginTop: 10 }}>
+              <p className="hint center" style={{ marginTop: 14 }}>
                 <a
                   href={explorerTx(created.txHash)}
                   target="_blank"
                   rel="noreferrer noopener"
                   style={{ textDecoration: "underline", textUnderlineOffset: 3 }}
                 >
-                  The transaction that locked it
+                  See the transaction
                 </a>
               </p>
 
