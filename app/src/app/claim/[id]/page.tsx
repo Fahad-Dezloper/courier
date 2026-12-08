@@ -173,12 +173,15 @@ export default function ClaimPage() {
               )}
             </button>
 
+            {/* The one fact a recipient actually needs before deciding: how
+                long they have. Everything else this used to say, they can see
+                for themselves by being here. */}
             <p className="hint" style={{ marginTop: 16 }}>
-              Nothing to install and nothing to sign up for. This link is held
-              for you until {new Date(screen.status.expiresAt).toLocaleString(
-                undefined,
-                { dateStyle: "medium", timeStyle: "short" },
-              )}
+              Held for you until{" "}
+              {new Date(screen.status.expiresAt).toLocaleString(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
               .
             </p>
           </div>
@@ -197,34 +200,13 @@ export default function ClaimPage() {
           >
             {money(screen.result.amount)}
           </div>
+          {/* The moment the money arrives is the wrong moment for an essay.
+              Who sent it, and a way to check it is real. Anyone who wants the
+              mechanism can open the details below; the testnet badge in the
+              topbar carries the disclosure that has to be seen. */}
           <p className="sub" style={{ marginTop: 0 }}>
-            {who(screen.status.senderLabel)} sent it, and it is now held under
-            this link for you alone.
+            From {who(screen.status.senderLabel)}.
           </p>
-
-          <hr className="perf" />
-
-          <div style={{ textAlign: "left" }}>
-            <p className="eyebrow">What just happened</p>
-            <ul
-              className="hint"
-              style={{ margin: "10px 0 0", paddingLeft: 18, lineHeight: 1.6 }}
-            >
-              <li>
-                A Stellar account was created for you, in the same transaction
-                that paid you. You had nothing before it, not even the fee.
-              </li>
-              <li>
-                Courier covered the account&rsquo;s reserve and the fee. You
-                were never asked for either.
-              </li>
-              <li>
-                This is <strong>Stellar testnet</strong>, so the XLM is test
-                money with no value. The account, the transaction and the
-                mechanism are real.
-              </li>
-            </ul>
-          </div>
 
           <a
             className="btn btn-quiet"
@@ -238,12 +220,13 @@ export default function ClaimPage() {
           </a>
 
           <details style={{ marginTop: 14, textAlign: "left" }}>
+            {/* Named for the question people actually arrive with, rather
+                than "technical details", which reads as "not for you". */}
             <summary className="eyebrow" style={{ cursor: "pointer" }}>
-              Technical details
+              Where this money sits now
             </summary>
             <p className="hint" style={{ marginTop: 10 }}>
-              Your new account, which did not exist on the ledger before you
-              pressed the button:
+              In a Stellar account the claim created for you:
             </p>
             <p className="hint mono" style={{ marginTop: 6, wordBreak: "break-all" }}>
               <a
@@ -256,8 +239,9 @@ export default function ClaimPage() {
               </a>
             </p>
             <p className="hint" style={{ marginTop: 8 }}>
-              Its key is derived from this link and your passphrase together,
-              so nobody holding only one of them can reach it.
+              Its secret key is not stored anywhere. It is computed from this
+              link and your passphrase together, so keep both and the account
+              stays yours alone.
             </p>
           </details>
         </section>

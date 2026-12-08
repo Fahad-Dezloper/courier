@@ -182,9 +182,8 @@ export default function TryPage() {
               Courier is sending <span className="num">{amount} XLM</span> to you
             </h1>
             <p className="sub">
-              Not a demo of a payment. A real claimable balance, created on
-              Stellar testnet a second ago, addressed to a key that does not
-              exist yet. Collect it and the ledger will open an account for you.
+              A real claimable balance, locked on testnet a second ago and
+              addressed to a key that does not exist yet.
             </p>
           </>
         )}
@@ -201,10 +200,11 @@ export default function TryPage() {
           <span style={{ marginTop: 1, flex: "none", color: "var(--stamp)" }}>
             <Alert size={15} />
           </span>
+          {/* Kept, and kept short. Someone handed money by a website is owed
+              this one, but not three sentences of it. */}
           <span>
-            <strong>This is test money.</strong> Stellar testnet XLM has no
-            value and cannot be spent anywhere. The transactions, the accounts
-            and the mechanism are genuine; only the currency is play.
+            <strong>This is test money.</strong> Testnet XLM has no value. The
+            accounts and the transactions are real.
           </span>
         </div>
 
@@ -272,10 +272,8 @@ export default function TryPage() {
               {/* One span, not loose text plus an inline element: the parent is
                   a flex row, so a bare <code> would become its own column. */}
               <span>
-                Two halves, on purpose. The link carries one half of the key
-                after the <code>#</code>, which never reaches a server. The
-                passphrase is the other half. Neither one alone can collect
-                this.
+                Two halves, on purpose. Neither the link nor the passphrase can
+                collect this on its own.
               </span>
             </p>
 
@@ -291,8 +289,7 @@ export default function TryPage() {
               Open the link
             </a>
             <p className="hint center" style={{ marginTop: 10 }}>
-              You will be asked for the passphrase, exactly as a real recipient
-              is. Copy it first.
+              Copy the passphrase first. You will be asked for it.
             </p>
 
             <details style={{ marginTop: 18, textAlign: "left" }}>
