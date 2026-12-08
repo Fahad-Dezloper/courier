@@ -36,7 +36,7 @@
     /* ——— monochrome only ——— */
     --page:#eeeeec; --card:#fbfbfa; --dark:#0d0d0c; --ink:#111110;
     --mute:#6f6f6b; --faint:#a3a39e; --line:#e4e4e0; --well:#ededea;
-    --pad:clamp(26px,4.6vw,72px);
+    --pad:clamp(20px,3.1vw,44px);
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
@@ -53,7 +53,7 @@
      so all eleven land on exactly this height. A slide that ever outgrows it
      still expands rather than clipping. */
   .s{background:var(--card);border-radius:clamp(16px,1.8vw,26px);padding:var(--pad);
-    min-height:clamp(380px,64vw,800px);display:flex;flex-direction:column;position:relative;
+    min-height:min(575px,calc(130px + 39vw));display:flex;flex-direction:column;position:relative;
     box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 28px -22px rgba(0,0,0,.3)}
   .s.dk{background:var(--dark);color:#fff}
   .s.dk .sub{color:#92928d}
@@ -61,30 +61,30 @@
   .s.ctr{align-items:center;justify-content:center;text-align:center}
 
   /* ——— brand mark ——— */
-  .mk{display:flex;align-items:center;gap:9px;margin-top:auto;padding-top:clamp(26px,3vw,40px);
+  .mk{display:flex;align-items:center;gap:9px;margin-top:auto;padding-top:clamp(14px,1.5vw,21px);
     font-family:var(--display);font-size:13.5px;font-weight:600;letter-spacing:-.005em;opacity:.72}
-  .s.ctr .mk{margin-top:clamp(30px,4vw,46px);padding-top:0}
+  .s.ctr .mk{margin-top:clamp(18px,2.2vw,26px);padding-top:0}
   .mk img{width:20px;height:20px;display:block;flex:none}
-  .hero-mk{width:clamp(74px,10vw,112px);height:auto;display:block;margin:0 auto clamp(26px,3.4vw,40px)}
+  .hero-mk{width:clamp(74px,10vw,112px);height:auto;display:block;margin:0 auto clamp(16px,2vw,24px)}
 
   /* ——— display type ——— */
-  h1{font-family:var(--display);font-size:clamp(50px,9vw,118px);font-weight:700;
+  h1{font-family:var(--display);font-size:clamp(42px,7vw,86px);font-weight:700;
     letter-spacing:-.05em;line-height:.9;margin:0}
   /* One statement on one line. These used to be split in two with a <br>,
      which read as two fragments stacked rather than a sentence. Nothing is
      force-broken now, and `text-wrap:balance` keeps any line that does have
      to wrap on a narrow screen from leaving one orphaned word. */
-  h2{font-family:var(--display);font-size:clamp(30px,4.6vw,62px);font-weight:700;
+  h2{font-family:var(--display);font-size:clamp(26px,3.5vw,46px);font-weight:700;
     letter-spacing:-.045em;line-height:1;margin:0;text-wrap:balance}
   /* A headline in a half-width column gets a size scaled to that column,
      rather than the full-width size and an unavoidable wrap. */
-  .two h2{font-size:clamp(28px,3.9vw,52px)}
+  .two h2{font-size:clamp(24px,3vw,40px)}
   /* Every slide's label. It is a direct child of the section on all of them,
      so it lands at exactly the same offset from the top-left corner on every
      slide. The leading rule is what makes it read as a label rather than
      stray small text. */
   .kicker{font-family:var(--display);font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;
-    color:var(--mute);font-weight:700;margin:0 0 clamp(16px,2vw,24px);
+    color:var(--mute);font-weight:700;margin:0 0 clamp(11px,1.3vw,16px);
     display:inline-flex;align-items:center;align-self:flex-start;
     padding:6px 12px 5px;border-radius:999px;
     /* Mixed off the label's own colour, so one rule covers the light slides
@@ -92,19 +92,19 @@
     border:1px dashed color-mix(in srgb, currentColor 42%, transparent)}
   /* the grid supplies its own top margin; the kicker already spaced it */
   .kicker + .two{margin-top:0}
-  .sub{font-size:clamp(16px,1.7vw,23px);color:var(--mute);margin:clamp(16px,2vw,24px) 0 0;
+  .sub{font-size:clamp(16px,1.7vw,23px);color:var(--mute);margin:clamp(11px,1.3vw,16px) 0 0;
     font-weight:500;max-width:36ch;line-height:1.38}
   .s.ctr .sub{margin-inline:auto}
   .two{display:grid;grid-template-columns:minmax(230px,.85fr) 1.15fr;gap:clamp(26px,4vw,64px);
-    align-items:start;flex:1;margin-top:clamp(24px,3vw,36px)}
+    align-items:start;flex:1;margin-top:clamp(16px,1.9vw,24px)}
 
   /* ——— icon grid ——— */
   .gr{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,1.2vw,16px);
-    margin-top:clamp(22px,3vw,38px)}
-  .g{background:var(--well);border-radius:15px;padding:clamp(15px,1.7vw,22px);
+    margin-top:clamp(14px,1.7vw,21px)}
+  .g{background:var(--well);border-radius:15px;padding:clamp(12px,1.3vw,17px);
     display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
-  .g .ic{width:clamp(34px,3.2vw,44px);height:clamp(34px,3.2vw,44px);
-    margin-bottom:clamp(14px,1.8vw,22px);color:var(--ink)}
+  .g .ic{width:clamp(28px,2.4vw,34px);height:clamp(28px,2.4vw,34px);
+    margin-bottom:clamp(9px,1vw,13px);color:var(--ink)}
   .g .ic svg{width:100%;height:100%;display:block}
   .g .h{font-family:var(--display);font-size:clamp(16px,1.7vw,21px);font-weight:600;
     letter-spacing:-.03em;line-height:1.14;margin-bottom:7px}
@@ -115,7 +115,7 @@
 
   /* ——— product shots ——— */
   .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,1.8vw,26px);
-    margin-top:clamp(20px,2.6vw,34px);flex:1;align-content:start}
+    margin-top:clamp(13px,1.6vw,20px);flex:1;align-content:start}
   .shot{min-width:0;display:flex;flex-direction:column}
   /* A plate the screen sits on, not a frame around it. No border: the grey
      already separates it from the slide, and an outline on top of the
@@ -123,8 +123,15 @@
      The screen is anchored to the top and runs off the bottom edge, which is
      what makes it read as zoomed in on the part that matters rather than as a
      whole phone shrunk until nothing can be read. */
+  /* Landscape rather than square, and still the full width of its column.
+     A square plate spanning a third of a 1240px deck is 347px tall, which made
+     this the one slide that would not come down with the others. Capping the
+     width instead left three small plates adrift in wide columns and shrank
+     the screens past reading. Shortening the plate costs the bottom of each
+     screen, which the crops already treat as expendable, and keeps the width
+     where the figures stay legible. */
   .shot .fr{background:var(--well);border-radius:clamp(16px,1.9vw,24px);
-    aspect-ratio:1;overflow:hidden;
+    aspect-ratio:1.45;overflow:hidden;
     padding:clamp(13px,1.5vw,20px) clamp(13px,1.5vw,20px) 0;
     display:flex;align-items:flex-start;justify-content:center}
   .shot .fr img{width:100%;height:auto;display:block;
@@ -133,35 +140,35 @@
   /* Caption under the plate: a grey step number, then the step. */
   .shot .cap{display:flex;align-items:baseline;gap:9px;
     font-family:var(--display);font-size:clamp(14px,1.6vw,20px);font-weight:600;
-    letter-spacing:-.035em;line-height:1.15;margin-top:clamp(11px,1.3vw,17px)}
+    letter-spacing:-.035em;line-height:1.15;margin-top:clamp(9px,1vw,13px)}
   .shot .capn{color:var(--faint);font-weight:700;flex:none}
 
   /* ——— value rows ——— */
   .rows{border-top:1px solid var(--line)}
   .row{display:flex;justify-content:space-between;align-items:baseline;gap:24px;
-    padding:clamp(12px,1.5vw,19px) 0;border-bottom:1px solid var(--line)}
-  .row .t{font-family:var(--display);font-size:clamp(19px,2.2vw,30px);font-weight:600;
+    padding:clamp(9px,1.1vw,14px) 0;border-bottom:1px solid var(--line)}
+  .row .t{font-family:var(--display);font-size:clamp(17px,1.9vw,25px);font-weight:600;
     letter-spacing:-.035em;line-height:1.1}
   .row .v{font-size:13.5px;color:var(--mute);text-align:right;max-width:26ch;line-height:1.35;font-weight:500}
   .row.hit .v{color:var(--ink);font-weight:600}
 
-  .big{font-family:var(--display);font-size:clamp(58px,8.6vw,118px);font-weight:700;
+  .big{font-family:var(--display);font-size:clamp(48px,6.6vw,88px);font-weight:700;
     letter-spacing:-.06em;line-height:.84;margin:0}
-  .big.xl{font-size:clamp(76px,13.5vw,186px);letter-spacing:-.07em}
-  .bigsub{font-size:clamp(15px,1.6vw,20px);color:var(--mute);margin:clamp(18px,2.2vw,26px) 0 0;
+  .big.xl{font-size:clamp(62px,10vw,132px);letter-spacing:-.07em}
+  .bigsub{font-size:clamp(15px,1.6vw,20px);color:var(--mute);margin:clamp(12px,1.5vw,18px) 0 0;
     max-width:24ch;line-height:1.38;font-weight:500}
 
   /* ——— stats ——— */
-  .st{display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(14px,2.2vw,30px);margin-top:clamp(26px,3vw,38px)}
-  .stat{border-top:2px solid var(--ink);padding-top:16px}
-  .stat .n{font-family:var(--display);font-size:clamp(38px,6.2vw,82px);font-weight:700;
+  .st{display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(12px,1.7vw,22px);margin-top:clamp(16px,1.9vw,24px)}
+  .stat{border-top:2px solid var(--ink);padding-top:11px}
+  .stat .n{font-family:var(--display);font-size:clamp(32px,4.6vw,58px);font-weight:700;
     letter-spacing:-.055em;line-height:.9}
-  .stat .l{font-size:13.5px;color:var(--mute);margin-top:9px;line-height:1.35;max-width:22ch;font-weight:500}
+  .stat .l{font-size:13.5px;color:var(--mute);margin-top:7px;line-height:1.3;max-width:22ch;font-weight:500}
 
   /* ——— timeline ——— */
-  .tl{margin-top:clamp(22px,2.4vw,30px);border-top:1px solid var(--line)}
+  .tl{margin-top:clamp(14px,1.6vw,20px);border-top:1px solid var(--line)}
   .tli{display:grid;grid-template-columns:110px 1fr;gap:clamp(14px,2.4vw,30px);align-items:baseline;
-    padding:clamp(10px,1.25vw,16px) 0;border-bottom:1px solid var(--line)}
+    padding:clamp(7px,0.9vw,11px) 0;border-bottom:1px solid var(--line)}
   .tli .d{font-family:var(--display);font-size:12px;font-weight:600;color:var(--faint);letter-spacing:.1em}
   .tli .w{font-family:var(--display);font-size:clamp(18px,2.1vw,28px);font-weight:600;letter-spacing:-.035em;line-height:1.1}
   .tli.go{background:var(--ink);border-radius:11px;border-bottom-color:transparent;
@@ -178,7 +185,7 @@
   .xl{display:flex;gap:16px;margin-top:10px}
   .xl div{flex:1;text-align:center;font-size:12.5px;color:var(--faint);font-weight:500}
 
-  .note{margin-top:clamp(20px,2.4vw,30px);font-size:clamp(13px,1.3vw,15.5px);color:var(--mute);
+  .note{margin-top:clamp(12px,1.5vw,18px);font-size:clamp(13px,1.3vw,15.5px);color:var(--mute);
     font-weight:500;line-height:1.4;max-width:46ch}
   .note b{color:var(--ink);font-weight:600}
   .s.dk .note{color:#9a9a95}.s.dk .note b{color:#fff}
