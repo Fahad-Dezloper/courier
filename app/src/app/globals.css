@@ -166,7 +166,7 @@ textarea {
 /* ── where the display face goes ────────────────────────────
    Everything structural — the mark, headings, tabs, labels, keys,
    buttons and every figure — is set in Space Grotesk. Running copy
-   (.hint, .sub, .dc-cap, .dc-lede, paragraphs) is left to the body
+   (.hint, .sub, paragraphs) is left to the body
    face, which is the whole point of having two. */
 .wordmark,
 .eyebrow,
@@ -190,14 +190,6 @@ h1.title,
 .inline-select,
 .sheet-title,
 .sheet-tag,
-.deckcard-n,
-.dc-kicker,
-.dc-head,
-.dc-fig,
-.dc-rows dt,
-.dc-defs dt,
-.dc-grid li,
-.dc-n,
 .deck-count,
 .bottombar-link,
 .toast {
@@ -1186,7 +1178,11 @@ h1.title {
 .sheet {
   width: 100%;
   max-width: 440px;
-  max-height: calc(100dvh - 32px);
+  /* Takes the height it is given rather than the height its content needs:
+     the deck frame below is the flexible child, and it should get every
+     pixel going spare. */
+  height: calc(100dvh - 32px);
+  max-height: 780px;
   display: flex;
   flex-direction: column;
   background: var(--card);
@@ -1205,6 +1201,17 @@ h1.title {
   .sheet {
     max-width: 700px;
     padding: 22px 24px 24px;
+  }
+}
+
+/* The deck lays itself out in two columns from 880px up, which is the form
+   it was designed in. Below that it stacks, and a stacked slide is close to
+   twice as tall as the frame can show. So once the window can carry it, the
+   sheet is widened past that breakpoint and the preview shows the deck in
+   its proper proportions rather than its phone fallback. */
+@media (min-width: 1000px) {
+  .sheet {
+    max-width: 952px;
   }
 }
 
@@ -1308,10 +1315,16 @@ h1.title {
 
 /* ── the deck, previewed as a horizontal slider ─────────── */
 
+/* The flexible child of the sheet: the head, title and button take what they
+   need and the deck takes the rest. min-height:0 is what lets it actually
+   shrink inside a flex column instead of forcing the sheet taller. */
 .deck {
   margin-top: 16px;
   min-width: 0;
-  flex: none;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 @media (min-width: 760px) {
@@ -1320,384 +1333,35 @@ h1.title {
   }
 }
 
-.deck-track {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+/* The deck itself, embedded.
+
+   This area used to hold a hand-written set of cards that echoed the deck,
+   and it drifted out of step with it every time a slide changed. It now
+   frames public/pitch.html directly, so there is one copy of the deck and
+   the preview cannot disagree with it.
+
+   The deck sizes its own type with clamp() against the viewport, and the
+   iframe is a viewport, so at the sheet's width it lays itself out for that
+   width instead of becoming a shrunken photograph of a desktop slide. Its
+   own page colour shows through, which is correct: the deck is a light
+   document and stays one inside a dark sheet, the way a printed page would. */
+.deck-frame {
+  display: block;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 200px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: #eeeeec;
+  /* the deck is a document, not a control surface: it scrolls, and the
+     button underneath is what opens it at full size */
+  color-scheme: light;
 }
 
-.deck-track::-webkit-scrollbar {
-  display: none;
-}
-
-/* One card fills the track exactly, so every snap point is reachable and the
-   measured step is simply the track width plus the gap. */
-.deckcard {
-  position: relative;
-  flex: 0 0 100%;
-  scroll-snap-align: start;
-  /* Every card is the same height, and that height is what keeps the whole
-     sheet inside a short phone viewport. Raising it means re-checking the
-     budget at 375 x 667: at that size the sheet measures 592px against a
-     635px allowance, so there is ~43px of slack and no more. */
-  height: clamp(246px, 42dvh, 300px);
-  display: flex;
-  flex-direction: column;
-  padding: 15px 16px 14px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  overflow: hidden;
-  color: var(--ink);
-  transition: border-color 140ms ease, transform 140ms ease;
-}
-
-.deckcard:hover {
-  border-color: var(--kraft);
-}
-
-.deckcard:active {
-  transform: scale(0.994);
-}
-
-.deckcard:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
-
-/* The deck's own title and vision slides are inverted; these echo them. */
-.deckcard-cover {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--ink-on-accent);
-  justify-content: center;
-  text-align: center;
-  align-items: center;
-}
-
-.deckcard-cover:hover {
-  border-color: var(--ink);
-}
-
-.deckcard-n {
-  position: absolute;
-  top: 13px;
-  right: 15px;
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  color: color-mix(in srgb, currentColor 42%, transparent);
-}
-
-.dc-kicker {
-  margin: 0 0 7px;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--muted);
-  padding-right: 26px;
-}
-
-.dc-head {
-  margin: 0 0 10px;
-  font-size: 14.5px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  line-height: 1.25;
-  padding-right: 20px;
-}
-
-.deckcard-cover .dc-head {
-  margin: 0;
-  padding: 0;
-  font-size: 23px;
-  letter-spacing: -0.03em;
-  max-width: 16ch;
-}
-
-.dc-lede {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: color-mix(in srgb, currentColor 66%, transparent);
-  max-width: 26ch;
-}
-
-.dc-foot {
-  margin: 14px 0 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  color: color-mix(in srgb, currentColor 80%, transparent);
-}
-
-/* the one big number a slide turns on */
-.dc-fig {
-  margin: 2px 0 9px;
-  font-size: clamp(36px, 12vw, 46px);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1;
-}
-
-.dc-fig-sm {
-  margin: 0;
-  font-size: 32px;
-}
-
-.dc-cap {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-
-.dc-barwrap {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
-  height: 92px;
-  padding-top: 15px;
-  margin-bottom: 11px;
-}
-
-.dc-bars {
-  flex: 1;
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  height: 100%;
-  border-bottom: 1px solid var(--kraft);
-}
-
-.dc-bar {
-  position: relative;
-  flex: 1;
-  min-height: 8px;
-  background: var(--kraft-soft);
-  border: 1px solid var(--line);
-  border-bottom: 0;
-  border-radius: 3px 3px 0 0;
-}
-
-.dc-bar-on {
-  background: var(--kraft);
-  border-color: var(--kraft);
-}
-
-.dc-bar b {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -14px;
-  text-align: center;
-  font-size: 9.5px;
-  font-weight: 650;
-  color: var(--muted);
-}
-
-.dc-flow {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 9px;
-}
-
-.dc-flow li {
-  display: flex;
-  gap: 9px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--muted);
-}
-
-.dc-flow b {
-  color: var(--ink);
-  font-weight: 650;
-}
-
-.dc-n {
+.deck-bar {
   flex: none;
-  width: 17px;
-  height: 17px;
-  margin-top: 1px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--kraft);
-  border-radius: var(--r-sm);
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--ink);
 }
 
-.dc-rows {
-  margin: 0;
-  display: grid;
-}
-
-.dc-rows > div {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  padding: 5px 0;
-  border-top: 1px dashed var(--line);
-}
-
-.dc-rows dt {
-  flex: 0 0 82px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-
-.dc-rows dd {
-  margin: 0;
-  flex: 1;
-  font-size: 10.5px;
-  line-height: 1.35;
-  color: var(--muted);
-}
-
-/* Same ruled list, but for labels too long to sit in a column: the term runs
-   inline with its definition. */
-.dc-defs {
-  margin: 0;
-  display: grid;
-}
-
-.dc-defs > div {
-  padding: 4px 0;
-  border-top: 1px dashed var(--line);
-  font-size: 11px;
-  line-height: 1.35;
-  color: var(--muted);
-}
-
-.dc-defs dt {
-  display: inline;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-
-.dc-defs dd {
-  display: inline;
-  margin: 0 0 0 4px;
-}
-
-.dc-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 12px;
-}
-
-.dc-grid li {
-  position: relative;
-  padding-left: 11px;
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--ink);
-}
-
-.dc-grid li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 7px;
-  width: 6px;
-  height: 1px;
-  background: var(--kraft);
-}
-
-/* ── the previews, scaled to the wider sheet ─────────────────────────────
-   Container-level scaling only: the sheet is 700px on a desktop, so a card
-   tuned for a 408px phone column leaves its type stranded. Nothing here
-   changes what a card says — only how big it is said. The deck content is
-   being rebuilt separately; re-check these numbers when it lands.
-   ──────────────────────────────────────────────────────────────────────── */
-@media (min-width: 760px) {
-  .deckcard {
-    height: clamp(286px, 42dvh, 344px);
-    padding: 24px 28px 22px;
-    /* With this much height, a short card top-aligned reads as half empty.
-       Centring the block makes the space deliberate — the card holds its
-       one idea in the middle of the frame, which is what a slide does. */
-    justify-content: center;
-  }
-
-  .deckcard-n {
-    top: 18px;
-    right: 22px;
-    font-size: 11px;
-  }
-
-  .dc-kicker {
-    font-size: 10.5px;
-    margin-bottom: 9px;
-  }
-
-  .dc-head {
-    font-size: 19px;
-    margin-bottom: 14px;
-    max-width: 34ch;
-  }
-
-  .deckcard-cover .dc-head {
-    font-size: 32px;
-    max-width: 18ch;
-  }
-
-  .dc-lede {
-    font-size: 15px;
-    max-width: 32ch;
-  }
-
-  .dc-fig {
-    font-size: 58px;
-    margin-bottom: 12px;
-  }
-
-  .dc-fig-sm {
-    font-size: 40px;
-  }
-
-  .dc-cap,
-  .dc-flow li,
-  .dc-defs > div {
-    font-size: 13px;
-    max-width: 62ch;
-  }
-
-  .dc-rows dd,
-  .dc-grid li {
-    font-size: 12.5px;
-  }
-
-  .dc-rows dt {
-    flex-basis: 100px;
-    font-size: 14px;
-  }
-
-  .dc-barwrap {
-    height: 124px;
-  }
-}
 
 .deck-bar {
   display: flex;

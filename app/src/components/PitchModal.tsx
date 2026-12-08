@@ -11,158 +11,6 @@ export const PITCH_HREF = "/pitch.html";
 
 const SEEN_KEY = "courier.seenPitch.v1";
 
-/* ── the deck, in preview ───────────────────────────────────────────────
-   One card per slide of public/pitch.html, in document order. Each card
-   carries that slide's own headline and its single strongest element — the
-   figure, the flow, the plan — and nothing else. These are previews: a
-   shrunken copy of a dense slide is unreadable at this size, so the cards
-   echo the deck rather than reproduce it. Text is pulled from the deck; if
-   the deck changes, change it here too.
-   ──────────────────────────────────────────────────────────────────────── */
-
-type Face =
-  | { kind: "cover"; lede: string; foot?: string }
-  | { kind: "bars"; figure: string; caption: string; bars: { h: number; l: string }[] }
-  | { kind: "flow"; steps: { t: string; d: string }[] }
-  | { kind: "rows"; rows: { t: string; v: string }[] }
-  | { kind: "defs"; rows: { t: string; v: string }[] }
-  | { kind: "grid"; items: string[] };
-
-type Slide = { kicker?: string; head?: string; face: Face };
-
-const SLIDES: Slide[] = [
-  {
-    face: {
-      kind: "cover",
-      lede: "Money that reaches people, not addresses.",
-      foot: "courier.cash",
-    },
-    head: "Courier",
-  },
-  {
-    kicker: "The problem",
-    head: "Money only reaches people who are ready.",
-    face: {
-      kind: "grid",
-      items: [
-        "They need a wallet first",
-        "Twelve words, no safety net",
-        "A second coin to move the first",
-        "56 characters, one attempt",
-        "Everyone sees everything",
-        "The old way just works",
-      ],
-    },
-  },
-  {
-    kicker: "Market",
-    head: "The size of it.",
-    face: {
-      kind: "rows",
-      rows: [
-        { t: "1.3bn", v: "adults, no financial account" },
-        { t: "68%", v: "of adults own a smartphone" },
-        { t: "6.36%", v: "to send $200 home" },
-        { t: "~$900bn", v: "remittances a year" },
-      ],
-    },
-  },
-  {
-    kicker: "The solution",
-    head: "Send a link. That’s it.",
-    face: {
-      kind: "flow",
-      steps: [
-        { t: "You send", d: "Pick an amount. Share the link." },
-        { t: "They open it", d: "No app, no seed phrase." },
-        { t: "It is theirs", d: "Unclaimed? It comes back." },
-      ],
-    },
-  },
-  {
-    kicker: "And more",
-    head: "One link. Six things.",
-    face: {
-      kind: "grid",
-      items: [
-        "Send by link",
-        "Send to a handle",
-        "Private by default",
-        "Comes back unclaimed",
-        "Cash out locally",
-        "Pass it onward",
-      ],
-    },
-  },
-  {
-    kicker: "Why Stellar",
-    head: "Only possible here.",
-    /* These four labels are long, so they run inline with their value
-       instead of sitting in a fixed column that would wrap them. */
-    face: {
-      kind: "defs",
-      rows: [
-        { t: "Claimable balances", v: "pay a key that doesn’t exist." },
-        { t: "Sponsored reserves", v: "we fund their account." },
-        { t: "SEP-24 anchors", v: "fiat out, KYC by the anchor." },
-        { t: "Claim predicates", v: "unclaimed money returns itself." },
-      ],
-    },
-  },
-  {
-    kicker: "How it earns",
-    face: {
-      kind: "bars",
-      figure: "1%",
-      caption: "From the sender. Receiving is free.",
-      bars: [
-        { h: 13, l: "$10k" },
-        { h: 44, l: "$50k" },
-        { h: 100, l: "$250k" },
-      ],
-    },
-  },
-  {
-    kicker: "Opportunity",
-    head: "One consumer crypto app really worked.",
-    face: {
-      kind: "rows",
-      rows: [
-        { t: "$8bn", v: "moved by Félix. Zero wallets." },
-        { t: "6 million", v: "people, inside a chat app" },
-        { t: "$1.4 billion", v: "valuation, 2026" },
-        { t: "It hid the chain", v: "users never saw an address" },
-      ],
-    },
-  },
-  {
-    kicker: "Stellar India Launchpad · 15–30 December",
-    head: "Fifteen days. Mainnet on day 10.",
-    face: {
-      kind: "rows",
-      rows: [
-        { t: "Day 1–3", v: "Claim engine on testnet" },
-        { t: "Day 4–7", v: "The claim page" },
-        { t: "Day 8–9", v: "Send flow and relayer caps" },
-        { t: "Day 10–11", v: "Mainnet, capped, real USDC" },
-        { t: "Day 12–15", v: "Anchor groundwork, grant proposal" },
-      ],
-    },
-  },
-  {
-    head: "Send money to anyone.",
-    face: { kind: "cover", lede: "Even if they have nothing." },
-  },
-  {
-    head: "Scan it. Get paid.",
-    face: {
-      kind: "cover",
-      lede: "Claim 3 testnet XLM on your phone, in about thirty seconds.",
-      foot: "courier.cash/try",
-    },
-  },
-];
-
 export function hasSeenPitch(): boolean {
   try {
     return window.localStorage.getItem(SEEN_KEY) === "1";
@@ -180,151 +28,77 @@ function markSeen(): void {
   }
 }
 
-function SlideFace({ face }: { face: Face }) {
-  switch (face.kind) {
-    case "cover":
-      return (
-        <>
-          <p className="dc-lede">{face.lede}</p>
-          {face.foot ? (
-            <p className="dc-foot mono">
-              {face.foot}
-              <Arrow size={13} />
-            </p>
-          ) : null}
-        </>
-      );
+/* ── the deck, embedded ─────────────────────────────────────────────────
+   This used to be a hand-written set of cards that echoed the deck. Every
+   time a slide changed, the echo drifted, and the preview ended up showing
+   a deck that no longer existed. It now frames public/pitch.html itself, so
+   there is exactly one copy of the deck and the preview cannot disagree
+   with it.
 
-    case "bars":
-      return (
-        <>
-          <div className="dc-barwrap">
-            <p className="dc-fig dc-fig-sm num">{face.figure}</p>
-            <div className="dc-bars" aria-hidden="true">
-              {face.bars.map((b, i) => (
-                <span
-                  key={b.l}
-                  className={`dc-bar${i === face.bars.length - 1 ? " dc-bar-on" : ""}`}
-                  style={{ height: `${b.h}%` }}
-                >
-                  <b className="num">{b.l}</b>
-                </span>
-              ))}
-            </div>
-          </div>
-          <p className="dc-cap">{face.caption}</p>
-        </>
-      );
-
-    case "flow":
-      return (
-        <ol className="dc-flow">
-          {face.steps.map((s, i) => (
-            <li key={s.t}>
-              <span className="dc-n num">{i + 1}</span>
-              <span>
-                <b>{s.t}</b> {s.d}
-              </span>
-            </li>
-          ))}
-        </ol>
-      );
-
-    case "rows":
-      return (
-        <dl className="dc-rows">
-          {face.rows.map((r) => (
-            <div key={r.t}>
-              <dt className="num">{r.t}</dt>
-              <dd>{r.v}</dd>
-            </div>
-          ))}
-        </dl>
-      );
-
-    case "defs":
-      return (
-        <dl className="dc-defs">
-          {face.rows.map((r) => (
-            <div key={r.t}>
-              <dt>{r.t}</dt>
-              <dd>{r.v}</dd>
-            </div>
-          ))}
-        </dl>
-      );
-
-    case "grid":
-      return (
-        <ul className="dc-grid">
-          {face.items.map((it) => (
-            <li key={it}>{it}</li>
-          ))}
-        </ul>
-      );
-  }
-}
-
-/** The deck, as one swipeable preview per slide. Any card opens the real deck. */
+   The deck is same-origin, so its sections can be read and scrolled
+   directly — no postMessage handshake, and nothing to add to the deck,
+   which stays a file that opens on its own.
+   ──────────────────────────────────────────────────────────────────────── */
 function DeckStrip() {
-  const trackRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const detachRef = useRef<(() => void) | null>(null);
   const [at, setAt] = useState(0);
+  const [count, setCount] = useState(0);
 
-  /* One card fills the track, so the step is the track's own width plus the
-     gap between cards. Read from the DOM rather than hard-coded: the sheet is
-     one width on a phone and another on a desktop. */
-  const step = useCallback(() => {
-    const el = trackRef.current;
-    if (!el) return 1;
-    const gap = Number.parseFloat(getComputedStyle(el).columnGap || "0") || 0;
-    return el.clientWidth + gap;
+  const sections = useCallback((): HTMLElement[] => {
+    const doc = frameRef.current?.contentDocument;
+    if (!doc) return [];
+    return Array.from(doc.querySelectorAll<HTMLElement>("section.s"));
   }, []);
 
-  const onScroll = useCallback(() => {
-    const el = trackRef.current;
-    if (!el) return;
-    setAt(Math.max(0, Math.min(SLIDES.length - 1, Math.round(el.scrollLeft / step()))));
-  }, [step]);
+  /* The slides are a scrolling column inside the frame, so the one being
+     read is whichever section the middle of the frame is sitting in. */
+  const onLoad = useCallback(() => {
+    detachRef.current?.();
+
+    const win = frameRef.current?.contentWindow;
+    const list = sections();
+    setCount(list.length);
+    setAt(0);
+    if (!win || list.length === 0) return;
+
+    const onScroll = () => {
+      const mid = win.scrollY + win.innerHeight / 2;
+      let i = 0;
+      list.forEach((el, k) => {
+        if (el.offsetTop <= mid) i = k;
+      });
+      setAt(i);
+    };
+
+    win.addEventListener("scroll", onScroll, { passive: true });
+    detachRef.current = () => win.removeEventListener("scroll", onScroll);
+  }, [sections]);
+
+  useEffect(() => () => detachRef.current?.(), []);
 
   const go = useCallback(
     (i: number) => {
-      const el = trackRef.current;
-      if (!el) return;
-      const next = Math.max(0, Math.min(SLIDES.length - 1, i));
-      el.scrollTo({ left: next * step(), behavior: "smooth" });
+      const win = frameRef.current?.contentWindow;
+      const list = sections();
+      if (!win || list.length === 0) return;
+      const next = Math.max(0, Math.min(list.length - 1, i));
+      // a little air above the slide, so it does not sit flush to the frame
+      win.scrollTo({ top: Math.max(0, list[next].offsetTop - 12), behavior: "smooth" });
       setAt(next);
     },
-    [step],
+    [sections],
   );
 
   return (
     <div className="deck">
-      <div
-        className="deck-track"
-        ref={trackRef}
-        onScroll={onScroll}
-        role="group"
-        aria-label={`Pitch deck preview, ${SLIDES.length} slides`}
-      >
-        {SLIDES.map((s, i) => (
-          <a
-            key={i}
-            className={`deckcard${s.face.kind === "cover" ? " deckcard-cover" : ""}`}
-            href={PITCH_HREF}
-            onClick={markSeen}
-            aria-label={`Slide ${i + 1} of ${SLIDES.length}${
-              s.head ? `: ${s.head.replace(/\.$/, "")}` : ""
-            }. Opens the full deck.`}
-          >
-            <span className="deckcard-n num" aria-hidden="true">
-              {String(i + 1).padStart(2, "0")}
-            </span>
-            {s.kicker ? <p className="dc-kicker">{s.kicker}</p> : null}
-            {s.head ? <p className="dc-head">{s.head}</p> : null}
-            <SlideFace face={s.face} />
-          </a>
-        ))}
-      </div>
+      <iframe
+        ref={frameRef}
+        className="deck-frame"
+        src={PITCH_HREF}
+        title="Courier pitch deck"
+        onLoad={onLoad}
+      />
 
       <div className="deck-bar">
         <button
@@ -338,20 +112,20 @@ function DeckStrip() {
         </button>
 
         <div className="deck-dots" aria-hidden="true">
-          {SLIDES.map((_, i) => (
+          {Array.from({ length: count }, (_, i) => (
             <span key={i} className={`deck-dot${i === at ? " deck-dot-on" : ""}`} />
           ))}
         </div>
 
         <p className="deck-count num" aria-live="polite">
-          {at + 1} / {SLIDES.length}
+          {count ? `${at + 1} / ${count}` : " "}
         </p>
 
         <button
           type="button"
           className="deck-arrow"
           onClick={() => go(at + 1)}
-          disabled={at === SLIDES.length - 1}
+          disabled={count === 0 || at === count - 1}
           aria-label="Next slide"
         >
           <Chevron size={15} />
