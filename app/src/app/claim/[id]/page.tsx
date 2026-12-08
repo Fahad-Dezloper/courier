@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Countdown from "@/components/Countdown";
 import CopyRow from "@/components/CopyRow";
-import { Alert, Arrow, Check } from "@/components/icons";
+import { Alert, Check } from "@/components/icons";
 import {
   CourierError,
   claimFunds,
@@ -215,32 +215,38 @@ export default function ClaimPage() {
             from {who(screen.status.senderLabel)}
           </p>
 
-          <a
-            className="btn btn-quiet"
-            style={{ marginTop: 18 }}
-            href={explorerTx(screen.result.txHash)}
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            See the transaction
-            <Arrow size={15} />
-          </a>
+          {/* Both ledger links on one line as quiet dotted text, rather than
+              a full-width button at the top and a second link at the bottom.
+              Two lines of proof become one, and the card stops scrolling. */}
+          <p className="linkpair">
+            <a
+              className="link-dotted"
+              href={explorerTx(screen.result.txHash)}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              See the transaction
+            </a>
+            <span className="linkpair-dot" aria-hidden="true">
+              &middot;
+            </span>
+            <a
+              className="link-dotted"
+              href={explorerAccount(screen.result.recipientPublicKey)}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              See the account
+            </a>
+          </p>
 
           <hr className="perf" />
 
-          {/* The question this screen used to leave hanging. "A Stellar
-              account the claim created for you" is true and tells a reader
-              nothing they can act on: they do not know whether they have a
-              wallet, whether Courier is holding the money, or how to spend
-              it. So it answers all three, and then hands over the key, which
-              is the only thing that makes the answer usable. */}
-          <p className="eyebrow">Where your money is</p>
-          <p className="hint" style={{ marginTop: 8 }}>
-            In a Stellar account that is yours, opened by this claim. Not a
-            Courier balance: Courier is not a signer on it and cannot move it.
-          </p>
-
-          <div className="stack" style={{ marginTop: 16, textAlign: "left" }}>
+          {/* The two labels carry the explanation now. Spelling out that this
+              is the recipient's own account and not a Courier balance took
+              four lines to say what "Account key", handed over, says by
+              existing. */}
+          <div className="stack" style={{ textAlign: "left" }}>
             <CopyRow
               label="Account"
               value={screen.result.recipientPublicKey}
@@ -254,38 +260,9 @@ export default function ClaimPage() {
             />
           </div>
 
-          <p className="hint" style={{ marginTop: 14 }}>
-            Paste the account key into any Stellar wallet, Freighter or Lobstr
-            for instance, and the money is there to spend. Courier does not
-            store it: it is computed from this link and your passphrase, so
-            those two together always produce it again.
-          </p>
-
-          <p
-            className="hint"
-            style={{
-              marginTop: 12,
-              display: "flex",
-              gap: 7,
-              justifyContent: "center",
-              color: "var(--late)",
-            }}
-          >
-            <span style={{ marginTop: 1, flex: "none" }}>
-              <Alert size={14} />
-            </span>
-            Anyone who has that key can spend the money.
-          </p>
-
-          <p className="hint" style={{ marginTop: 14 }}>
-            <a
-              href={explorerAccount(screen.result.recipientPublicKey)}
-              target="_blank"
-              rel="noreferrer noopener"
-              style={{ textDecoration: "underline", textUnderlineOffset: 3 }}
-            >
-              See the account on the ledger
-            </a>
+          <p className="hint" style={{ marginTop: 12 }}>
+            Courier does not store it. It is computed from this link and your
+            passphrase.
           </p>
         </section>
       ) : null}

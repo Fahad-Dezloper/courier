@@ -1202,6 +1202,37 @@ h1.title {
   color: #ffffff;
 }
 
+/* ── quiet ledger links ─────────────────────────────────── */
+
+/* Two proofs on one centred line. A dotted rule rather than a solid one:
+   these are for the sceptical, and should read as a footnote next to the
+   amount rather than compete with it. */
+.linkpair {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
+.linkpair-dot {
+  color: var(--kraft);
+}
+
+.link-dotted {
+  color: var(--muted);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: color 120ms ease;
+}
+
+.link-dotted:hover {
+  color: var(--ink);
+}
+
 /* ── the countdown ──────────────────────────────────────── */
 
 /* A label and a clock on one centred line. The colour comes from the tone
