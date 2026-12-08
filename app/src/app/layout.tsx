@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import BottomBar from "@/components/BottomBar";
 import { THEME_BOOT_SCRIPT } from "@/components/ThemeToggle";
+import { OG_IMAGE, SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 /* Two faces, one pairing.
@@ -23,10 +24,51 @@ const body = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
 });
 
+/* Everything a crawler, a link unfurler and a home screen need, in one place.
+   The icons are not listed here on purpose: App Router picks up icon.png,
+   apple-icon.png and favicon.ico from this folder by filename, and declaring
+   them twice is how you end up with one of them going stale. */
 export const metadata: Metadata = {
-  title: "Courier · send money by link",
-  description:
-    "Send money as a link. The person who opens it needs no wallet, no app and no account.",
+  // every relative URL below resolves against this, including the share card
+  metadataBase: SITE_URL,
+  title: {
+    default: "Courier · send money by link",
+    // every other page says its own thing and gets the name appended
+    template: "%s · Courier",
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: "Courier",
+  alternates: { canonical: "/" },
+  manifest: "/manifest.webmanifest",
+  keywords: [
+    "send money by link",
+    "no wallet needed",
+    "Stellar payments",
+    "claimable balance",
+    "cross-border payments",
+    "crypto without a wallet",
+  ],
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "Courier",
+    title: "Courier · send money by link",
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE],
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Courier · send money by link",
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE.url],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large" },
+  },
+  formatDetection: { telephone: false, address: false, email: false },
 };
 
 export const viewport: Viewport = {
