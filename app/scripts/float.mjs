@@ -74,7 +74,55 @@ async function show(label, secret) {
   );
 }
 
+/**
+ * Channels hold fee money and nothing else, so the interesting number is not
+ * "spendable" but "will this one still pay a fee tomorrow". A dry channel is
+ * not a lost float, it is a lane that has closed: the engine drops to the
+ * channels that are left and gets slower, which is a failure worth seeing
+ * before a demo rather than during one.
+ */
+async function showChannels(secrets) {
+  const list = (secrets ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (list.length === 0) {
+    console.log(
+      "channels none configured  (sends queue on the sender and the relayer, one\n" +
+        "         per ledger — run `npm run setup:channels` to open more lanes)",
+    );
+    return;
+  }
+
+  console.log(`channels ${list.length} configured`);
+  let dry = 0;
+  for (const [i, secret] of list.entries()) {
+    const publicKey = Keypair.fromSecret(secret).publicKey();
+    const res = await fetch(`${HORIZON}/accounts/${publicKey}`);
+    if (!res.ok) {
+      dry += 1;
+      console.log(`         ${String(i).padStart(2)}  ${publicKey}  NOT FUNDED (${res.status})`);
+      continue;
+    }
+    const a = await res.json();
+    const balance = Number(a.balances.find((b) => b.asset_type === "native")?.balance ?? 0);
+    // A channel is never a sponsor and holds no subentries, so its floor is
+    // just the account reserve.
+    const spendable = Math.max(0, balance - 1);
+    const fees = Math.floor(spendable / 0.0001); // 1000 stroops, the configured cap
+    if (spendable <= 0) dry += 1;
+    console.log(
+      `         ${String(i).padStart(2)}  ${publicKey}  ${balance.toFixed(4)} XLM  ≈ ${fees.toLocaleString()} more fees`,
+    );
+  }
+  if (dry > 0) {
+    console.log(`\n         ${dry} of ${list.length} channels cannot pay a fee.`);
+  }
+}
+
 console.log(`\nHorizon ${HORIZON}\n`);
 await show("relayer", env("STELLAR_RELAYER_SECRET"));
 await show("sender", env("STELLAR_SENDER_SECRET"));
+await showChannels(env("STELLAR_CHANNEL_SECRETS"));
 console.log("");

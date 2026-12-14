@@ -79,25 +79,39 @@ Signed by the relayer and by the recipient key that the claim link carries.
 
 ### When the network has a bad minute
 
-Courier has one sender and one relayer, and Stellar accepts one transaction per account
-per ledger. The pitch is a QR code in front of a room, so concurrent requests against a
-single account are the normal case rather than the edge case: measured on testnet, four
-simultaneous sends used to produce **one** success and three `tx_bad_seq` failures.
+Stellar accepts one transaction per account per ledger. The pitch is a QR code in front of
+a room, so concurrent requests are the normal case rather than the edge case, and Courier
+began with one sender and one relayer. Measured on testnet, four simultaneous sends
+produced **one** success and three `tx_bad_seq` failures.
 
-Three things sit between that and the person holding the phone:
+Four things sit between that and the person holding the phone:
 
 | | |
 | --- | --- |
-| [`sequence.ts`](app/src/server/sequence.ts) | Submissions queue per account, so each one reads a sequence number nobody else is about to use. The same four sends now all succeed. A request that cannot get a turn inside its budget is told Courier is busy, rather than dying in the function's execution limit. |
+| [`channels.ts`](app/src/server/channels.ts) | A transaction's source account supplies the sequence number and pays the fee; every operation inside it may name a source of its own, and an operation source consumes no sequence number. So the envelope is sourced from a **channel** — an account holding a few XLM for fees and nothing else — while the money still leaves the sender and the relayer still sponsors the reserve. Each channel is another send that fits in the same ledger. |
+| [`sequence.ts`](app/src/server/sequence.ts) | One turn per account at a time, so two requests never read the same sequence number. Channels are what make that cheap: the queue now forms on accounts worth nothing rather than on the float. |
 | [`retry.ts`](app/src/server/retry.ts) | Decides what a failure means. A stolen sequence number or a fee below a surge is rebuilt and resent; a judged failure is reported as-is. Pure, no I/O, and unit-tested, because none of these branches can be reached by hand. |
 | reconciliation | A submission that times out is resolved by looking its hash up on the ledger, never by building a second envelope. Rebuilding after a timeout is how a payment engine pays twice. |
 
-If even that cannot settle it, the answer is `submit_unconfirmed` — the one error code in
-the product that does not say "nothing was moved", because it does not know.
+Measured end to end, through the product's own HTTP API, against testnet:
 
-What would lift the throughput ceiling is channel accounts: a pool of source accounts that
-supply sequence numbers while the operations stay sourced from the funded account. That is
-the next thing to build here, not a longer timeout.
+| Concurrent sends | Succeeded | Wall clock | Ledgers used |
+| --- | --- | --- | --- |
+| 4, one shared account | 1 of 4 | 36.7s | — |
+| 4, queued on one account | 4 of 4 | 22.3s | 4 |
+| 4, across 8 channels | 4 of 4 | 5.3s | 1 |
+| 8, across 8 channels | 8 of 8 | 6.9s | **1** |
+
+Eight channels, eight transactions, one ledger, each carrying a `create_claimable_balance`
+sourced from the sender. The one-per-ledger limit has not moved; it now applies to
+accounts that hold nothing worth queueing for.
+
+If a submission still cannot be settled, the answer is `submit_unconfirmed` — the one error
+code in the product that does not say "nothing was moved", because it does not know.
+
+Channels are optional and off by default: with `STELLAR_CHANNEL_SECRETS` empty, sends queue
+on the funded accounts instead, one per ledger. Both configurations are covered by
+`npm run e2e`. Mint a set with `npm run setup:channels` and check them with `npm run float`.
 
 ## Try it yourself
 
@@ -115,6 +129,7 @@ Takes about thirty seconds on a phone. Real ledger, real mechanism, play money.
 cd app
 npm install
 npm run setup:testnet   # mints and funds a testnet relayer + sender, writes .env
+npm run setup:channels  # optional: eight fee-paying channel accounts
 npm run dev             # http://localhost:3300
 ```
 

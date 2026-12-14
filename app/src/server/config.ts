@@ -87,6 +87,22 @@ export const SUBMIT_ATTEMPTS = () => Math.max(1, num("STELLAR_SUBMIT_ATTEMPTS", 
  */
 export const SEQUENCE_WAIT_MS = () => num("STELLAR_SEQUENCE_WAIT_MS", 30_000);
 
+/**
+ * Channel accounts: comma-separated secrets, or empty.
+ *
+ * A channel is the source account of the envelope — it supplies the sequence
+ * number and pays the fee — while the operations inside stay sourced from the
+ * sender and the relayer. Each channel is therefore one more transaction that
+ * fits in a ledger, and it holds nothing but fee money. See server/channels.ts.
+ *
+ * Empty is a supported configuration and the default: submissions then queue
+ * on the funded account, exactly as they did before channels existed. Mint
+ * them with `npm run setup:channels`.
+ *
+ * As hot as the relayer key and worth a fraction of it. Rotate freely.
+ */
+export const CHANNEL_SECRETS = () => str("STELLAR_CHANNEL_SECRETS", "");
+
 /** Signs every redemption and sponsors every recipient reserve. Hot wallet. */
 export function relayerKeypair(): Keypair {
   return Keypair.fromSecret(str("STELLAR_RELAYER_SECRET"));

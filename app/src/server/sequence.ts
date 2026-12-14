@@ -69,12 +69,15 @@ export function queueDepth(key: string): number {
 }
 
 /**
- * Take the turn for `key`, waiting at most `waitMs` for it.
+ * Join the queue for `key`, synchronously.
  *
- * Returns `null` if the turn did not come in time, in which case nothing was
- * reserved and there is nothing to release.
+ * Returns the promise to wait on (the previous holder's turn ending) and the
+ * function that leaves again. Both `acquire` and `tryAcquire` go through this,
+ * because the join has to be one unbroken run of synchronous statements: an
+ * `await` between reading the tail and setting it would let two callers chain
+ * off the same predecessor and then hold the turn together.
  */
-export async function acquire(key: string, waitMs: number): Promise<Lease | null> {
+function join(key: string): { previous: Promise<void>; leave: () => void } {
   const previous = tails.get(key) ?? Promise.resolve();
 
   let release!: () => void;
@@ -82,8 +85,6 @@ export async function acquire(key: string, waitMs: number): Promise<Lease | null
     release = resolve;
   });
 
-  // Chain first, so that a caller arriving while we wait queues behind us
-  // rather than racing us for the same sequence number.
   tails.set(
     key,
     previous.then(
@@ -93,17 +94,47 @@ export async function acquire(key: string, waitMs: number): Promise<Lease | null
   );
   waiting.set(key, queueDepth(key) + 1);
 
+  let left = false;
+  return {
+    previous,
+    /** Leaves the queue. Called exactly once, on whichever path is taken. */
+    leave() {
+      if (left) return;
+      left = true;
+      waiting.set(key, Math.max(0, queueDepth(key) - 1));
+      release();
+    },
+  };
+}
+
+/**
+ * Take the turn for `key` only if it is free this instant.
+ *
+ * This is how the channel pool finds an idle account without waiting on a busy
+ * one first: a depth of zero means nobody holds the turn and nobody is queued
+ * for it, so the tail is already resolved and the turn is ours with nothing to
+ * await. Synchronous on purpose — the moment this yields, another caller can
+ * run and the answer stops being true.
+ */
+export function tryAcquire(key: string): Lease | null {
+  if (queueDepth(key) > 0) return null;
+  const { leave } = join(key);
+  return { contended: false, waitedMs: 0, release: leave };
+}
+
+/**
+ * Take the turn for `key`, waiting at most `waitMs` for it.
+ *
+ * Returns `null` if the turn did not come in time, in which case nothing was
+ * reserved and there is nothing to release.
+ */
+export async function acquire(key: string, waitMs: number): Promise<Lease | null> {
+  // Chain first, so that a caller arriving while we wait queues behind us
+  // rather than racing us for the same sequence number.
+  const { previous, leave } = join(key);
+
   const startedAt = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
-
-  /** Leaves the queue. Called exactly once on either path. */
-  let left = false;
-  const leave = () => {
-    if (left) return;
-    left = true;
-    waiting.set(key, Math.max(0, queueDepth(key) - 1));
-    release();
-  };
 
   const got = await Promise.race([
     previous.then(

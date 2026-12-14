@@ -28,6 +28,7 @@ import {
 } from "./config";
 import { backoffMs, nextFee, readFailure, verdict } from "./retry";
 import { acquire, queueDepth, type Lease } from "./sequence";
+import { takeChannel } from "./channels";
 
 /**
  * ───────────────────────────────────────────────────────────────────────────
@@ -64,6 +65,11 @@ import { acquire, queueDepth, type Lease } from "./sequence";
  *     survivable. The reference engine submits once and reports what happens,
  *     which is right for a script and wrong for a shared float that several
  *     people hit at the same moment. The policy lives in retry.ts.
+ *   - every operation names its source account explicitly, because the
+ *     envelope is sourced from a channel account when one is configured
+ *     (channels.ts) and from the funded account when none is. The operations
+ *     are identical either way; only who supplies the sequence number and pays
+ *     the fee moves.
  */
 
 const TX_TIMEOUT_SECONDS = 180;
@@ -348,9 +354,47 @@ async function send({
   account?: Horizon.AccountResponse;
   prepare: (account: Horizon.AccountResponse, feePerOp: string) => Transaction;
 }): Promise<Submitted> {
-  // Everything from here to the end of the submission is one account's turn.
-  // See sequence.ts: without this, two requests arriving together read the
-  // same sequence number and the ledger refuses one of them.
+  // A channel account, when one is configured, is the source of the envelope:
+  // it supplies the sequence number and pays the fee, while every operation
+  // keeps the explicit source it was given. That is what lets several of these
+  // sit in one ledger instead of queueing a ledger apart — see channels.ts.
+  const channel = await takeChannel(SEQUENCE_WAIT_MS());
+
+  if (channel.kind === "busy") {
+    throw new ApiError(
+      "rate_limited",
+      "Courier is sending for several people at once just now. Nothing was moved. Try again in a few seconds.",
+      503,
+      `${context}: no turn on any of ${channel.channels} channels within ${SEQUENCE_WAIT_MS()}ms, deepest ${channel.deepest}`,
+    );
+  }
+
+  if (channel.kind === "turn") {
+    const { keypair, lease } = channel.turn;
+    try {
+      return await sendInTurn({
+        context: `${context} ch${channel.index}`,
+        // The channel's own sequence number, always read fresh: the account
+        // the caller pre-loaded is the funded one, which is no longer the
+        // envelope source.
+        sourceKey: keypair.publicKey(),
+        prepare: (source, feePerOp) => {
+          const tx = prepare(source, feePerOp);
+          // The operation signatures are the caller's. This is the envelope's.
+          tx.sign(keypair);
+          return tx;
+        },
+        lease,
+      });
+    } finally {
+      lease.release();
+    }
+  }
+
+  // No channels configured. The funded account is the envelope source, so
+  // everything from here to the end of the submission is its turn: without
+  // this, two requests arriving together read the same sequence number and the
+  // ledger refuses one of them.
   const lease = await acquire(sourceKey, SEQUENCE_WAIT_MS());
   if (!lease) {
     throw new ApiError(
@@ -571,6 +615,9 @@ export async function createClaim({
             asset: Asset.native(),
             amount: value,
             claimants,
+            // Explicit, because the envelope's source is a channel account
+            // when one is configured. The money leaves the sender either way.
+            source: sender.publicKey(),
           }),
         )
         .setTimeout(TX_TIMEOUT_SECONDS)
@@ -793,7 +840,14 @@ export async function reclaim({ balanceId }: { balanceId: string }): Promise<{
         fee: feePerOp,
         networkPassphrase: NETWORK_PASSPHRASE(),
       })
-        .addOperation(Operation.claimClaimableBalance({ balanceId }))
+        .addOperation(
+          Operation.claimClaimableBalance({
+            balanceId,
+            // Explicit for the same reason as in createClaim: the money comes
+            // back to the sender, whoever sourced the envelope.
+            source: sender.publicKey(),
+          }),
+        )
         .setTimeout(TX_TIMEOUT_SECONDS)
         .build();
       tx.sign(sender);
