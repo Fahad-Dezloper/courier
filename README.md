@@ -1,34 +1,74 @@
-# Courier
+<p align="center">
+  <img src="app/public/og.png" alt="Courier — send money to anyone, even if they have nothing" width="760">
+</p>
 
-**Payments that don't wait for a wallet.**
+<h3 align="center">Money that reaches people, not addresses.</h3>
 
-Send money to someone who has no wallet, no Stellar account and no XLM. They get a link,
-they open it, and the money is theirs. If they never open it, it comes back to you.
+<p align="center">
+  <a href="https://www.courier.cash/try"><b>Try it on testnet</b></a> ·
+  <a href="https://www.courier.cash/pitch.html">Read the pitch</a> ·
+  <a href="https://www.courier.cash">courier.cash</a>
+</p>
 
-Built on Stellar for the **Stellar India Launchpad, Cohort 2** (15–30 December 2026).
+<p align="center">
+  <em>Built on Stellar for the Stellar India Launchpad, Cohort 2 · 15–30 December 2026</em>
+</p>
 
 ---
 
-## Why this is possible on Stellar and awkward everywhere else
+Send money to someone who has **no wallet, no app and no Stellar account**. They get a
+link, they open it, and the money is theirs. If they never open it, it comes back to you,
+on its own, with no server and no cron job watching the clock.
 
-Three native ledger operations do the work, with no smart contract to deploy or audit:
+There is no smart contract here. Three operations that have been in the Stellar protocol
+since 2020 do the whole job.
+
+## The problem
+
+Every chain can move money to someone who is *ready*. Almost nobody is ready.
+
+Today a first-time recipient has to install an app for a $20 transfer, keep twelve words
+safe with no reset and no support, and hold a second token to pay the fee on the first.
+One wrong character in a 56-character address and the money is gone. Meanwhile the old
+way costs 6.36% to send $200 and it arrives.
+
+On Stellar specifically, the payout rails are already built and almost nobody reaches
+them: **480,000 MoneyGram cash points across 170+ countries**, and **$29m** has gone
+through them since 2021. Consumer payments on Stellar average **$15**. That is exactly
+the size where "install a wallet first" kills the transfer.
+
+<sub>Figures from Allium's report with the Stellar Development Foundation, data through 30 September 2026, and stellar.org.</sub>
+
+## How it works
+
+| | | |
+|:--:|:--:|:--:|
+| <img src="app/public/01-send.png" width="260"> | <img src="app/public/02-claim.png" width="260"> | <img src="app/public/03-done.png" width="260"> |
+| **1 · You send** | **2 · They open it** | **3 · It is theirs** |
+| Pick an amount. Share the link. | No app, no seed phrase. | Their own Stellar account, opened by the claim. |
+
+The recipient ends up holding a real Stellar account whose only signer is the account
+itself. Courier is not a signer and cannot move the money.
+
+## Why this is possible on Stellar and awkward everywhere else
 
 | Operation | What it gives us |
 | --- | --- |
-| **Claimable balances** (CAP-23) | Value can be addressed to a public key that does not exist on the ledger yet. The recipient's account and trustline are only checked when they claim. |
-| **Sponsored reserves** | Their account is created with a starting balance of **zero** — Courier pays the reserve, and gets it back when the balance is claimed. |
+| **Claimable balances** ([CAP-23](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0023.md)) | Value can be addressed to a public key that does not exist on the ledger yet. The recipient's account and trustline are only checked when they claim. |
+| **Sponsored reserves** ([CAP-33](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0033.md)) | Their account is created with a starting balance of **zero**. Courier pays the reserve and gets it back when the balance is claimed. |
 | **Claim predicates** | The sender is listed as a second claimant behind a time condition, so unclaimed money returns automatically. Nothing is ever stranded. |
 
-On Ethereum this is an escrow contract you write and audit. On Solana you cannot send to
-someone at all until a rent-funded token account exists.
+On Ethereum this is an escrow contract you write, deploy and audit. On Solana you cannot
+send to someone at all until a rent-funded token account exists.
 
-## How a claim actually works
+### The claim transaction
 
-The recipient has no account, so they cannot be the transaction source and cannot pay fees.
-One transaction, sourced and paid for by the relayer, carries operations with explicit sources:
+The recipient has no account, so they cannot be the transaction source and cannot pay the
+fee. One transaction, sourced and paid for by the relayer, carries operations with
+explicit sources:
 
 ```
-1. BeginSponsoringFutureReserves(recipient)   source: relayer
+1. BeginSponsoringFutureReserves(recipient)    source: relayer
 2. CreateAccount(recipient, startingBalance 0) source: relayer
 3. ChangeTrust(asset)                          source: recipient   (non-native assets only)
 4. EndSponsoringFutureReserves()               source: recipient
@@ -37,43 +77,65 @@ One transaction, sourced and paid for by the relayer, carries operations with ex
 
 Signed by the relayer and by the recipient key that the claim link carries.
 
+## Try it yourself
+
+[**courier.cash/try**](https://www.courier.cash/try) is a faucet that runs you through the
+real product rather than a demo of it. Landing on it mints a fresh claimable balance out
+of Courier's own testnet float and hands you the link and passphrase a sender would have
+messaged you. It is capped per visitor and per day, with the relayer's spendable balance
+read off the ledger as a backstop that cannot be evaded.
+
+Takes about thirty seconds on a phone. Real ledger, real mechanism, play money.
+
+## Run it locally
+
+```bash
+cd app
+npm install
+npm run setup:testnet   # mints and funds a testnet relayer + sender, writes .env
+npm run dev             # http://localhost:3300
+```
+
+`npm run e2e` is the one worth running. It drives the app's own HTTP API and checks every
+claim against raw Horizon rather than against the API's own answers, printing transaction
+hashes you can open on stellar.expert. Full command list and architecture notes in
+[`app/README.md`](app/README.md).
+
 ## Layout
 
 ```
 courier/
   stellar/   Reference transaction engine. Creates, claims and reclaims against testnet.
-  app/       The product. Three screens: send, claim, and /try — plus the server-side
-             port of the engine it actually runs on. See app/README.md.
+  app/       The product. Three screens — send, claim and /try — plus the server-side
+             port of the engine it actually runs on.
+  brand/     The mark, the share card and their sources.
 ```
 
-There is deliberately **no landing page** — you arrive directly in the product, with a
-first-run modal explaining the three steps on top of it.
+There is deliberately **no landing page**. You arrive directly in the product, with a
+first-run pitch on top of it.
 
-`app/` does not import `stellar/`: Vercel deploys with Root Directory `app`, so the
-engine is ported into `app/src/server/stellar.ts`. Change the mechanic in both.
+`app/` does not import `stellar/`: Vercel deploys with Root Directory `app`, so the engine
+is ported into `app/src/server/stellar.ts`. Change the mechanic in both.
 
-## Try it yourself
+## Security
 
-`/try` is a faucet that runs through the real product. Landing on it creates a fresh
-claimable balance out of Courier's testnet float and walks you through the recipient
-flow with it. Capped per visitor and per day, with the relayer's spendable balance as
-the backstop.
-
-## Status
-
-Testnet, native XLM. Not audited. Not for real money yet.
-
-## Security notes
-
-- The claim link and its passphrase are **separate**, and not merely checked separately:
-  the recipient's Stellar account is derived from both halves together with scrypt, the
+- The claim link and its passphrase are **separate**, and not merely checked separately.
+  The recipient's Stellar account is derived from both halves together with scrypt, the
   link half riding in the URL fragment so it never reaches a server log. A leaked link
   alone cannot claim, and a leaked passphrase alone cannot claim. Full derivation in
-  `app/src/server/derive.ts`.
-- Sponsoring reserves and fees for strangers is a drainable surface; the public endpoints
+  [`app/src/server/derive.ts`](app/src/server/derive.ts).
+- A wrong passphrase derives a valid but wrong key, which is rejected against the on-chain
+  claimant list before anything is submitted, so guessing never costs a fee.
+- Sponsoring reserves and fees for strangers is a drainable surface. The public endpoints
   carry per-IP caps, a global daily cap, and a float floor read off the ledger.
 - `.env` is git-ignored. Never commit a relayer secret, and never give a Stellar
   environment variable a `NEXT_PUBLIC_` prefix.
+
+## Status
+
+Stellar **testnet**, native XLM. Not audited. Not for real money yet.
+
+Sending to an X handle and cashing out to local currency through SEP-24 anchors are next.
 
 ## Licence
 
