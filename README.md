@@ -77,6 +77,28 @@ explicit sources:
 
 Signed by the relayer and by the recipient key that the claim link carries.
 
+### When the network has a bad minute
+
+Courier has one sender and one relayer, and Stellar accepts one transaction per account
+per ledger. The pitch is a QR code in front of a room, so concurrent requests against a
+single account are the normal case rather than the edge case: measured on testnet, four
+simultaneous sends used to produce **one** success and three `tx_bad_seq` failures.
+
+Three things sit between that and the person holding the phone:
+
+| | |
+| --- | --- |
+| [`sequence.ts`](app/src/server/sequence.ts) | Submissions queue per account, so each one reads a sequence number nobody else is about to use. The same four sends now all succeed. A request that cannot get a turn inside its budget is told Courier is busy, rather than dying in the function's execution limit. |
+| [`retry.ts`](app/src/server/retry.ts) | Decides what a failure means. A stolen sequence number or a fee below a surge is rebuilt and resent; a judged failure is reported as-is. Pure, no I/O, and unit-tested, because none of these branches can be reached by hand. |
+| reconciliation | A submission that times out is resolved by looking its hash up on the ledger, never by building a second envelope. Rebuilding after a timeout is how a payment engine pays twice. |
+
+If even that cannot settle it, the answer is `submit_unconfirmed` — the one error code in
+the product that does not say "nothing was moved", because it does not know.
+
+What would lift the throughput ceiling is channel accounts: a pool of source accounts that
+supply sequence numbers while the operations stay sourced from the funded account. That is
+the next thing to build here, not a longer timeout.
+
 ## Try it yourself
 
 [**courier.cash/try**](https://www.courier.cash/try) is a faucet that runs you through the
@@ -98,8 +120,9 @@ npm run dev             # http://localhost:3300
 
 `npm run e2e` is the one worth running. It drives the app's own HTTP API and checks every
 claim against raw Horizon rather than against the API's own answers, printing transaction
-hashes you can open on stellar.expert. Full command list and architecture notes in
-[`app/README.md`](app/README.md).
+hashes you can open on stellar.expert. `npm test` is the fast half: Node's own test runner
+over the submission policy and the account queue, no network and no keys. Full command
+list and architecture notes in [`app/README.md`](app/README.md).
 
 ## Layout
 

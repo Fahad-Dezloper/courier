@@ -22,4 +22,14 @@ export type CourierErrorCode =
   | "rate_limited"
   | "amount_too_large"
   | "bad_request"
-  | "server_misconfigured";
+  | "server_misconfigured"
+  /**
+   * The one code that does not mean "nothing happened".
+   *
+   * A transaction was submitted and Stellar stopped answering before saying
+   * whether it applied. The engine resolves almost all of these by looking the
+   * hash up on the ledger (see server/retry.ts); this is what is left when even
+   * that fails. The UI must not offer to retry on it — the money may already
+   * have moved — which is why it is a code of its own rather than `network`.
+   */
+  | "submit_unconfirmed";
