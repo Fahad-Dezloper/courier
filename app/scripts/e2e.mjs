@@ -13,7 +13,8 @@
  *   3  confirm the recipient account does NOT exist yet (404 from Horizon)
  *   4  wrong passphrase is refused, with no transaction submitted
  *   5  a truncated link (no fragment) is refused
- *   6  the real claim: one transaction, two signatures, account created
+ *   6  the real claim: one transaction, account created, and the operations
+ *      sourced from the relayer and the recipient whoever sourced the envelope
  *   7  the recipient now exists and holds the money
  *   8  claiming again is refused as already_claimed
  *   9  the faucet's per-IP cap trips, and the reclaim path works end to end
@@ -182,11 +183,45 @@ async function main() {
   assert(tx.status === 200, "the claim transaction is on the ledger");
   assert(tx.body?.successful === true, "it succeeded");
   assert(tx.body?.operation_count === 4, "Horizon agrees: 4 operations", String(tx.body?.operation_count));
+  // Who sourced the envelope, and therefore how many keys had to sign it.
+  //
+  // With channel accounts configured the envelope is sourced from a channel —
+  // it supplies the sequence number and pays the fee — while the operations
+  // stay sourced from the relayer and the recipient, so three keys sign. With
+  // none configured the relayer sources the envelope itself and two do. The
+  // check is on the shape rather than on a number, because both shapes are
+  // correct and the engine picks between them from configuration alone.
+  const claimOps = await horizon(`/transactions/${claimed.body.txHash}/operations`);
+  const byType = Object.fromEntries(
+    (claimOps.body?._embedded?.records ?? []).map((o) => [o.type, o.source_account]),
+  );
+  const relayerKey = byType.create_account;
+  const envelopeSource = tx.body?.source_account;
+  const viaChannel = Boolean(relayerKey) && envelopeSource !== relayerKey;
+
   assert(
-    (tx.body?.signatures ?? []).length === 2,
-    "two signatures: relayer and recipient",
+    byType.claim_claimable_balance === recipientPublicKey,
+    "the claim operation is sourced from the recipient",
+  );
+  assert(
+    Boolean(relayerKey) && byType.begin_sponsoring_future_reserves === relayerKey,
+    "the sponsorship is sourced from the relayer",
+  );
+  assert(
+    (tx.body?.signatures ?? []).length === (viaChannel ? 3 : 2),
+    viaChannel
+      ? "three signatures: channel, relayer and recipient"
+      : "two signatures: relayer and recipient",
     String((tx.body?.signatures ?? []).length),
   );
+  if (viaChannel) {
+    assert(
+      envelopeSource !== recipientPublicKey,
+      "the channel is neither the relayer nor the recipient",
+      envelopeSource,
+    );
+    log(`        envelope via channel ${envelopeSource}`);
+  }
   log(`        fee charged  ${tx.body?.fee_charged} stroops`);
 
   // ── 7. the recipient now exists ─────────────────────────────────────────

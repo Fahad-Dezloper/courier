@@ -3,9 +3,11 @@ import "server-only";
 import {
   Asset,
   Claimant,
+  Config,
   Horizon,
   Keypair,
   Operation,
+  Transaction,
   TransactionBuilder,
   getClaimableBalanceIdFromResult,
   xdr,
@@ -13,13 +15,20 @@ import {
 
 import { ApiError } from "./errors";
 import {
+  FEE_CAP_PER_OP,
   FEE_PER_OP,
+  HORIZON_TIMEOUT_MS,
   HORIZON_URL,
   MIN_SENDER_FLOAT_XLM,
   NETWORK_PASSPHRASE,
+  SEQUENCE_WAIT_MS,
+  SUBMIT_ATTEMPTS,
   relayerKeypair,
   senderKeypair,
 } from "./config";
+import { backoffMs, nextFee, readFailure, verdict } from "./retry";
+import { acquire, queueDepth, type Lease } from "./sequence";
+import { takeChannel } from "./channels";
 
 /**
  * ───────────────────────────────────────────────────────────────────────────
@@ -51,6 +60,16 @@ import {
  *   - `getClaimStatus` additionally reads the expiry out of the sender's
  *     claimant predicate, because the UI needs it and nothing else records it.
  *   - Horizon failures are translated into `ApiError` codes the UI renders.
+ *   - submissions go through `send()` below rather than straight at Horizon,
+ *     so a sequence-number collision, a fee surge or a timed-out submission is
+ *     survivable. The reference engine submits once and reports what happens,
+ *     which is right for a script and wrong for a shared float that several
+ *     people hit at the same moment. The policy lives in retry.ts.
+ *   - every operation names its source account explicitly, because the
+ *     envelope is sourced from a channel account when one is configured
+ *     (channels.ts) and from the funded account when none is. The operations
+ *     are identical either way; only who supplies the sequence number and pays
+ *     the fee moves.
  */
 
 const TX_TIMEOUT_SECONDS = 180;
@@ -64,10 +83,22 @@ const BASE_RESERVE_XLM = 0.5;
  *  Denominated in XLM whatever the claim's asset is. */
 const CLAIM_LOCK_XLM = 2 * BASE_RESERVE_XLM;
 
+/** `Config.setTimeout` is global to the SDK and defaults to 0, meaning no
+ *  timeout at all. Applied here, once, so that every Horizon call this module
+ *  makes is bounded — including the ones inside the SDK's own helpers. */
+let appliedTimeoutMs = -1;
+
 function server(): Horizon.Server {
   const url = HORIZON_URL();
+  const timeout = HORIZON_TIMEOUT_MS();
+  if (appliedTimeoutMs !== timeout) {
+    Config.setTimeout(timeout);
+    appliedTimeoutMs = timeout;
+  }
   return new Horizon.Server(url, { allowHttp: url.startsWith("http://") });
 }
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 // ── amounts ────────────────────────────────────────────────────────────────
 
@@ -164,6 +195,27 @@ function translate(err: unknown, context: string): ApiError {
     );
   }
 
+  // These two are the retryable ones. Reaching translate() with them means
+  // `send()` already retried as many times as it is allowed to, so the
+  // message says "busy" rather than "broken".
+  if (codes?.transaction === "tx_bad_seq") {
+    return new ApiError(
+      "network",
+      "Courier is sending several things at once just now. Nothing was moved. Try again in a moment.",
+      503,
+      detail,
+    );
+  }
+
+  if (codes?.transaction === "tx_insufficient_fee") {
+    return new ApiError(
+      "network",
+      "The Stellar network is congested and the fee Courier offered was refused. Nothing was moved.",
+      503,
+      detail,
+    );
+  }
+
   return new ApiError(
     "network",
     "The Stellar network rejected that. Nothing was moved.",
@@ -172,14 +224,251 @@ function translate(err: unknown, context: string): ApiError {
   );
 }
 
-async function submit(tx: Parameters<Horizon.Server["submitTransaction"]>[0], context: string) {
+// ── submission ─────────────────────────────────────────────────────────────
+
+/**
+ * The fields every caller here needs from a transaction, whether it came back
+ * from a submission or was found on the ledger afterwards. Horizon returns two
+ * different record shapes for those two cases; they agree on these three.
+ */
+type Submitted = {
+  hash: string;
+  result_xdr: string;
+  feeChargedStroops: string;
+};
+
+function submittedFrom(res: {
+  hash: string;
+  result_xdr: string;
+  fee_charged?: string | number;
+}): Submitted {
+  return {
+    hash: res.hash,
+    result_xdr: res.result_xdr,
+    feeChargedStroops: res.fee_charged === undefined ? "" : String(res.fee_charged),
+  };
+}
+
+/** The envelope's own hash, hex, which is the id Horizon files it under. The
+ *  SDK returns raw bytes. */
+function hashOf(tx: Transaction): string {
+  return Buffer.from(tx.hash()).toString("hex");
+}
+
+/** How many times to ask the ledger about a transaction whose fate is unknown,
+ *  before trying the much blunter instrument of resubmitting it. */
+const RECONCILE_LOOKUPS = 3;
+
+/**
+ * Did this exact envelope reach a ledger? Looked up by hash, which is the only
+ * question that can be asked safely after a timeout.
+ *
+ * Returns `null` for "not there", which covers both "never arrived" and "has
+ * not been indexed yet" — the caller distinguishes them by asking again.
+ */
+async function findOnLedger(hash: string): Promise<
+  { ok: true; tx: Submitted } | { ok: false; failed: true } | null
+> {
   try {
-    return await server().submitTransaction(tx);
-  } catch (err) {
-    const api = translate(err, context);
-    console.error("[courier]", api.code, api.detail ?? api.message);
-    throw api;
+    const r = await server().transactions().transaction(hash).call();
+    if (r.successful === false) return { ok: false, failed: true };
+    return { ok: true, tx: submittedFrom(r) };
+  } catch {
+    // 404 while Horizon catches up, or Horizon still unreachable. Either way
+    // there is nothing to report yet.
+    return null;
   }
+}
+
+/**
+ * Resolve a submission whose outcome is unknown, without ever building a
+ * second envelope.
+ *
+ * The order matters. Asking the ledger is free of consequences, so that comes
+ * first and is repeated. Resubmitting is safe only because it is the *same*
+ * envelope: identical hash, identical sequence number, so if the first copy
+ * did land the second is rejected rather than applied twice.
+ *
+ * If it still cannot be resolved, the caller is told exactly that. It is a
+ * worse answer than "sent" or "failed", and it is the only honest one.
+ */
+async function reconcile(tx: Transaction, hash: string, context: string): Promise<Submitted> {
+  for (let look = 0; look < RECONCILE_LOOKUPS; look += 1) {
+    const found = await findOnLedger(hash);
+    if (found?.ok) return found.tx;
+    if (found && !found.ok) {
+      throw new ApiError(
+        "network",
+        "The Stellar network rejected that. Nothing was moved.",
+        502,
+        `${context}: ${hash} applied and failed`,
+      );
+    }
+    await sleep(backoffMs(look));
+  }
+
+  try {
+    return submittedFrom(await server().submitTransaction(tx));
+  } catch (err) {
+    const again = readFailure(err);
+    if (again.transactionCode === "tx_bad_seq") {
+      // Something consumed this sequence number. If it was this transaction,
+      // the hash is now on the ledger; if it was not, nothing of ours moved.
+      const found = await findOnLedger(hash);
+      if (found?.ok) return found.tx;
+      throw translate(err, `${context}: sequence consumed elsewhere`);
+    }
+    if (again.transactionCode) throw translate(err, context);
+  }
+
+  throw new ApiError(
+    "submit_unconfirmed",
+    "Courier lost contact with Stellar while sending this. It may still have gone through. Check the transaction before sending again.",
+    504,
+    `${context}: ${hash} unresolved after ${RECONCILE_LOOKUPS} lookups and a resubmit`,
+  );
+}
+
+/**
+ * Build, sign and submit, surviving the failures that are nobody's fault.
+ *
+ * `prepare` is called once per rebuild rather than once per submission, which
+ * is deliberate: `TransactionBuilder.build()` increments the sequence number
+ * held on the account object it was handed, so calling it twice produces two
+ * different envelopes. A retry that must stay byte-identical therefore reuses
+ * the transaction it already has, and a retry that must not reloads the
+ * account from the ledger first.
+ *
+ * `account` lets a caller hand over an AccountResponse it has already loaded —
+ * both create and claim read the source account anyway, to check the float —
+ * so the happy path costs one Horizon read rather than two.
+ */
+async function send({
+  context,
+  sourceKey,
+  account,
+  prepare,
+}: {
+  context: string;
+  sourceKey: string;
+  account?: Horizon.AccountResponse;
+  prepare: (account: Horizon.AccountResponse, feePerOp: string) => Transaction;
+}): Promise<Submitted> {
+  // A channel account, when one is configured, is the source of the envelope:
+  // it supplies the sequence number and pays the fee, while every operation
+  // keeps the explicit source it was given. That is what lets several of these
+  // sit in one ledger instead of queueing a ledger apart — see channels.ts.
+  const channel = await takeChannel(SEQUENCE_WAIT_MS());
+
+  if (channel.kind === "busy") {
+    throw new ApiError(
+      "rate_limited",
+      "Courier is sending for several people at once just now. Nothing was moved. Try again in a few seconds.",
+      503,
+      `${context}: no turn on any of ${channel.channels} channels within ${SEQUENCE_WAIT_MS()}ms, deepest ${channel.deepest}`,
+    );
+  }
+
+  if (channel.kind === "turn") {
+    const { keypair, lease } = channel.turn;
+    try {
+      return await sendInTurn({
+        context: `${context} ch${channel.index}`,
+        // The channel's own sequence number, always read fresh: the account
+        // the caller pre-loaded is the funded one, which is no longer the
+        // envelope source.
+        sourceKey: keypair.publicKey(),
+        prepare: (source, feePerOp) => {
+          const tx = prepare(source, feePerOp);
+          // The operation signatures are the caller's. This is the envelope's.
+          tx.sign(keypair);
+          return tx;
+        },
+        lease,
+      });
+    } finally {
+      lease.release();
+    }
+  }
+
+  // No channels configured. The funded account is the envelope source, so
+  // everything from here to the end of the submission is its turn: without
+  // this, two requests arriving together read the same sequence number and the
+  // ledger refuses one of them.
+  const lease = await acquire(sourceKey, SEQUENCE_WAIT_MS());
+  if (!lease) {
+    throw new ApiError(
+      "rate_limited",
+      "Courier is sending for several people at once just now. Nothing was moved. Try again in a few seconds.",
+      503,
+      `${context}: no turn on ${sourceKey.slice(0, 6)}… within ${SEQUENCE_WAIT_MS()}ms, depth ${queueDepth(sourceKey)}`,
+    );
+  }
+  try {
+    return await sendInTurn({ context, sourceKey, account, prepare, lease });
+  } finally {
+    lease.release();
+  }
+}
+
+async function sendInTurn({
+  context,
+  sourceKey,
+  account,
+  prepare,
+  lease,
+}: {
+  context: string;
+  sourceKey: string;
+  account?: Horizon.AccountResponse;
+  prepare: (account: Horizon.AccountResponse, feePerOp: string) => Transaction;
+  lease: Lease;
+}): Promise<Submitted> {
+  const attempts = SUBMIT_ATTEMPTS();
+  // An account loaded before the queue was joined has a sequence number that
+  // the caller in front of us has since used. Only an uncontended turn may
+  // reuse it.
+  let source =
+    account && !lease.contended ? account : await server().loadAccount(sourceKey);
+  if (lease.contended) {
+    console.log("[courier]", `${context}: waited ${lease.waitedMs}ms for its turn`);
+  }
+  let feePerOp = FEE_PER_OP();
+  let tx = prepare(source, feePerOp);
+  let last: unknown = null;
+
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return submittedFrom(await server().submitTransaction(tx));
+    } catch (err) {
+      last = err;
+      const plan = verdict(err);
+      const codes = horizonBody(err)?.extras?.result_codes;
+      console.error(
+        "[courier]",
+        `${context}: attempt ${attempt + 1}/${attempts} ${plan}`,
+        JSON.stringify(codes ?? {}),
+      );
+
+      if (plan === "reconcile") return reconcile(tx, hashOf(tx), context);
+      if (plan === "fatal") throw translate(err, context);
+      if (attempt === attempts - 1) break;
+
+      await sleep(backoffMs(attempt));
+
+      if (plan !== "retry_same") {
+        // A fresh read of the account, because the sequence number we were
+        // using is either stale or already spent.
+        source = await server().loadAccount(sourceKey);
+        if (plan === "retry_higher_fee") {
+          feePerOp = nextFee(feePerOp, FEE_CAP_PER_OP());
+        }
+        tx = prepare(source, feePerOp);
+      }
+    }
+  }
+
+  throw translate(last, `${context} after ${attempts} attempts`);
 }
 
 // ── float accounting ───────────────────────────────────────────────────────
@@ -198,24 +487,34 @@ export type Float = {
  * Every outstanding claim and every sponsored recipient account pushes this up,
  * which is why "balance" on its own tells you nothing about what you can send.
  */
+export function floatOf(a: Horizon.AccountResponse): Float {
+  const native = a.balances.find((b) => b.asset_type === "native");
+  const balance = Number(native?.balance ?? "0");
+  const entries =
+    2 +
+    Number(a.subentry_count ?? 0) +
+    Number(a.num_sponsoring ?? 0) -
+    Number(a.num_sponsored ?? 0);
+  const minimum = Math.max(1, entries) * BASE_RESERVE_XLM;
+  // Selling liabilities are committed to open offers and cannot be spent even
+  // though they are still in the balance. Neither Courier account places
+  // offers, so this is normally zero — it is subtracted anyway because the one
+  // deployment where it is not zero is the one where a silent overstatement
+  // would cost real money.
+  const committed = Number(
+    (native as { selling_liabilities?: string } | undefined)?.selling_liabilities ?? "0",
+  );
+  return {
+    publicKey: a.accountId(),
+    balanceXlm: balance,
+    spendableXlm: Math.max(0, balance - minimum - committed),
+    exists: true,
+  };
+}
+
 export async function readFloat(publicKey: string): Promise<Float> {
   try {
-    const a = await server().loadAccount(publicKey);
-    const balance = Number(
-      a.balances.find((b) => b.asset_type === "native")?.balance ?? "0",
-    );
-    const entries =
-      2 +
-      Number(a.subentry_count ?? 0) +
-      Number(a.num_sponsoring ?? 0) -
-      Number(a.num_sponsored ?? 0);
-    const minimum = Math.max(1, entries) * BASE_RESERVE_XLM;
-    return {
-      publicKey,
-      balanceXlm: balance,
-      spendableXlm: Math.max(0, balance - minimum),
-      exists: true,
-    };
+    return floatOf(await server().loadAccount(publicKey));
   } catch (err) {
     const status = (err as { response?: { status?: number } })?.response?.status;
     if (status === 404) {
@@ -256,12 +555,19 @@ export async function createClaim({
 }): Promise<CreatedClaim> {
   const value = formatAmount(amountXlm);
   const sender = senderKeypair();
-  const srv = server();
 
-  // Fail before touching the ledger if the float cannot cover the send plus
-  // the reserve the outstanding claim will lock.
-  const float = await readFloat(sender.publicKey());
-  if (!float.exists) {
+  // One read, two jobs: the float check below and the sequence number the
+  // envelope is built on. They used to be two separate loads of the same
+  // account.
+  const account = await server()
+    .loadAccount(sender.publicKey())
+    .catch((err: unknown) => {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 404) return null;
+      throw translate(err, "createClaim: loadAccount(sender)");
+    });
+
+  if (!account) {
     throw new ApiError(
       "server_misconfigured",
       "The Courier sending account does not exist on this network.",
@@ -269,6 +575,7 @@ export async function createClaim({
       `sender ${sender.publicKey()} missing on ${HORIZON_URL()}`,
     );
   }
+  const float = floatOf(account);
   // Two floors. The first is arithmetic: the claim itself plus the reserve it
   // locks while it is outstanding. The second is policy: stop spending at all
   // once the float is low, so the last of it is not scattered across links
@@ -294,23 +601,31 @@ export async function createClaim({
     ),
   ];
 
-  const account = await srv.loadAccount(sender.publicKey());
-  const tx = new TransactionBuilder(account, {
-    fee: FEE_PER_OP(),
-    networkPassphrase: NETWORK_PASSPHRASE(),
-  })
-    .addOperation(
-      Operation.createClaimableBalance({
-        asset: Asset.native(),
-        amount: value,
-        claimants,
-      }),
-    )
-    .setTimeout(TX_TIMEOUT_SECONDS)
-    .build();
-
-  tx.sign(sender);
-  const res = await submit(tx, "createClaim");
+  const res = await send({
+    context: "createClaim",
+    sourceKey: sender.publicKey(),
+    account,
+    prepare: (source, feePerOp) => {
+      const tx = new TransactionBuilder(source, {
+        fee: feePerOp,
+        networkPassphrase: NETWORK_PASSPHRASE(),
+      })
+        .addOperation(
+          Operation.createClaimableBalance({
+            asset: Asset.native(),
+            amount: value,
+            claimants,
+            // Explicit, because the envelope's source is a channel account
+            // when one is configured. The money leaves the sender either way.
+            source: sender.publicKey(),
+          }),
+        )
+        .setTimeout(TX_TIMEOUT_SECONDS)
+        .build();
+      tx.sign(sender);
+      return tx;
+    },
+  });
 
   // The balance id is derived from the creating transaction, so it cannot be
   // known before submission — it has to be parsed back out of the result XDR.
@@ -322,9 +637,7 @@ export async function createClaim({
     recipientPublicKey,
     txHash: res.hash,
     expiresAt: new Date(deadline * 1000).toISOString(),
-    feeChargedStroops: String(
-      (res as unknown as { fee_charged?: string }).fee_charged ?? "",
-    ),
+    feeChargedStroops: res.feeChargedStroops,
     amount: value,
   };
 }
@@ -366,7 +679,23 @@ export async function claimFunds({
   const relayer = relayerKeypair();
   const srv = server();
 
-  const balance = await loadBalance(balanceId);
+  // Three independent reads, so they go together rather than one after
+  // another: the balance, the relayer's account (its float *and* the sequence
+  // number this transaction is built on, which used to be two loads of the
+  // same account), and whether the recipient already exists.
+  //
+  // `allSettled` rather than `all` on purpose. A rejection order is a race,
+  // and the caller of this function deserves the most specific reason rather
+  // than whichever read happened to fail first — so every failure is kept and
+  // then examined in the order the UI cares about.
+  const [balanceRead, relayerRead, recipientRead] = await Promise.allSettled([
+    loadBalance(balanceId),
+    srv.loadAccount(relayer.publicKey()),
+    srv.loadAccount(recipient.publicKey()),
+  ]);
+
+  if (balanceRead.status === "rejected") throw balanceRead.reason;
+  const balance = balanceRead.value;
 
   // Is the derived key actually a claimant? This is where a wrong passphrase
   // is caught: it derives a different, perfectly valid keypair that simply is
@@ -383,15 +712,21 @@ export async function claimFunds({
     );
   }
 
-  const relayerFloat = await readFloat(relayer.publicKey());
-  if (!relayerFloat.exists) {
-    throw new ApiError(
-      "server_misconfigured",
-      "The Courier relayer account does not exist on this network.",
-      503,
-      `relayer ${relayer.publicKey()} missing on ${HORIZON_URL()}`,
-    );
+  if (relayerRead.status === "rejected") {
+    const status = (relayerRead.reason as { response?: { status?: number } })?.response
+      ?.status;
+    if (status === 404) {
+      throw new ApiError(
+        "server_misconfigured",
+        "The Courier relayer account does not exist on this network.",
+        503,
+        `relayer ${relayer.publicKey()} missing on ${HORIZON_URL()}`,
+      );
+    }
+    throw translate(relayerRead.reason, "claimFunds: loadAccount(relayer)");
   }
+  const account = relayerRead.value;
+  const relayerFloat = floatOf(account);
   // The relayer must be able to lock one account reserve (2 x base) plus fees.
   if (relayerFloat.spendableXlm < CLAIM_LOCK_XLM + 0.01) {
     throw new ApiError(
@@ -402,63 +737,71 @@ export async function claimFunds({
     );
   }
 
-  const existing = await srv.loadAccount(recipient.publicKey()).catch(() => null);
-  const account = await srv.loadAccount(relayer.publicKey());
-
-  const builder = new TransactionBuilder(account, {
-    fee: FEE_PER_OP(),
-    networkPassphrase: NETWORK_PASSPHRASE(),
-  });
+  // A rejected read here is the ordinary case: no account yet. Anything other
+  // than a 404 is treated the same way, because the sponsorship sandwich is
+  // the safe guess — if the account does exist after all, the ledger refuses
+  // the createAccount and nothing is half-done.
+  const existing = recipientRead.status === "fulfilled";
 
   const operations: string[] = [];
-
   if (!existing) {
-    builder.addOperation(
-      Operation.beginSponsoringFutureReserves({
-        sponsoredId: recipient.publicKey(),
-        source: relayer.publicKey(),
-      }),
+    operations.push(
+      "beginSponsoringFutureReserves (src: relayer)",
+      "createAccount startingBalance=0 (src: relayer)",
+      "endSponsoringFutureReserves (src: recipient)",
     );
-    operations.push("beginSponsoringFutureReserves (src: relayer)");
-
-    builder.addOperation(
-      Operation.createAccount({
-        destination: recipient.publicKey(),
-        startingBalance: "0",
-        source: relayer.publicKey(),
-      }),
-    );
-    operations.push("createAccount startingBalance=0 (src: relayer)");
-
-    builder.addOperation(
-      Operation.endSponsoringFutureReserves({ source: recipient.publicKey() }),
-    );
-    operations.push("endSponsoringFutureReserves (src: recipient)");
   }
-
-  builder.addOperation(
-    Operation.claimClaimableBalance({
-      balanceId,
-      source: recipient.publicKey(),
-    }),
-  );
   operations.push("claimClaimableBalance (src: recipient)");
 
-  const tx = builder.setTimeout(TX_TIMEOUT_SECONDS).build();
+  const res = await send({
+    context: "claimFunds",
+    sourceKey: relayer.publicKey(),
+    account,
+    prepare: (source, feePerOp) => {
+      const builder = new TransactionBuilder(source, {
+        fee: feePerOp,
+        networkPassphrase: NETWORK_PASSPHRASE(),
+      });
 
-  // Relayer for the envelope and its own operations, recipient for theirs.
-  tx.sign(relayer, recipient);
+      if (!existing) {
+        builder.addOperation(
+          Operation.beginSponsoringFutureReserves({
+            sponsoredId: recipient.publicKey(),
+            source: relayer.publicKey(),
+          }),
+        );
+        builder.addOperation(
+          Operation.createAccount({
+            destination: recipient.publicKey(),
+            startingBalance: "0",
+            source: relayer.publicKey(),
+          }),
+        );
+        builder.addOperation(
+          Operation.endSponsoringFutureReserves({ source: recipient.publicKey() }),
+        );
+      }
 
-  const res = await submit(tx, "claimFunds");
+      builder.addOperation(
+        Operation.claimClaimableBalance({
+          balanceId,
+          source: recipient.publicKey(),
+        }),
+      );
+
+      const tx = builder.setTimeout(TX_TIMEOUT_SECONDS).build();
+      // Relayer for the envelope and its own operations, recipient for theirs.
+      tx.sign(relayer, recipient);
+      return tx;
+    },
+  });
 
   return {
     recipientPublicKey: recipient.publicKey(),
     amount: balance.amount,
     txHash: res.hash,
     operations,
-    feeChargedStroops: String(
-      (res as unknown as { fee_charged?: string }).fee_charged ?? "",
-    ),
+    feeChargedStroops: res.feeChargedStroops,
     accountCreated: !existing,
   };
 }
@@ -476,7 +819,6 @@ export async function reclaim({ balanceId }: { balanceId: string }): Promise<{
   feeChargedStroops: string;
 }> {
   const sender = senderKeypair();
-  const srv = server();
 
   const balance = await loadBalance(balanceId);
   const expiresAt = expiryOf(balance, sender.publicKey());
@@ -490,23 +832,32 @@ export async function reclaim({ balanceId }: { balanceId: string }): Promise<{
     );
   }
 
-  const account = await srv.loadAccount(sender.publicKey());
-  const tx = new TransactionBuilder(account, {
-    fee: FEE_PER_OP(),
-    networkPassphrase: NETWORK_PASSPHRASE(),
-  })
-    .addOperation(Operation.claimClaimableBalance({ balanceId }))
-    .setTimeout(TX_TIMEOUT_SECONDS)
-    .build();
-
-  tx.sign(sender);
-  const res = await submit(tx, "reclaim");
+  const res = await send({
+    context: "reclaim",
+    sourceKey: sender.publicKey(),
+    prepare: (source, feePerOp) => {
+      const tx = new TransactionBuilder(source, {
+        fee: feePerOp,
+        networkPassphrase: NETWORK_PASSPHRASE(),
+      })
+        .addOperation(
+          Operation.claimClaimableBalance({
+            balanceId,
+            // Explicit for the same reason as in createClaim: the money comes
+            // back to the sender, whoever sourced the envelope.
+            source: sender.publicKey(),
+          }),
+        )
+        .setTimeout(TX_TIMEOUT_SECONDS)
+        .build();
+      tx.sign(sender);
+      return tx;
+    },
+  });
 
   return {
     txHash: res.hash,
-    feeChargedStroops: String(
-      (res as unknown as { fee_charged?: string }).fee_charged ?? "",
-    ),
+    feeChargedStroops: res.feeChargedStroops,
   };
 }
 
@@ -683,7 +1034,13 @@ async function readHistory(balanceId: string): Promise<{
 }> {
   const url = `${HORIZON_URL()}/claimable_balances/${balanceId}/operations?order=desc&limit=20`;
   try {
-    const r = await fetch(url, { cache: "no-store" });
+    // The one Horizon call this module makes with `fetch` rather than through
+    // the SDK, so it needs its own bound: `Config.setTimeout` does not reach
+    // it, and an unbounded read here would hang a status poll indefinitely.
+    const r = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(HORIZON_TIMEOUT_MS()),
+    });
     if (!r.ok) return { claim: null, created: null };
     const body = (await r.json()) as {
       _embedded?: { records?: BalanceOperation[] };

@@ -10,6 +10,10 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
+    // Lets the unit tests import `./retry.ts` by its real filename, which is
+    // what Node's own runner needs to resolve it. Safe here because nothing
+    // in this project is emitted by tsc (`noEmit` above); Next.js compiles it.
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "jsx": "preserve",
     "incremental": true,

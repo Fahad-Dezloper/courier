@@ -51,6 +51,58 @@ export const NETWORK_PASSPHRASE = () =>
  *  network minimum (100) unless there is surge pricing. */
 export const FEE_PER_OP = () => String(num("STELLAR_FEE_PER_OP", 1000));
 
+/** Ceiling the engine will escalate that cap to when a submission comes back
+ *  `tx_insufficient_fee`. 20,000 stroops is 0.002 XLM per operation: enough to
+ *  clear any surge the network has actually seen, small enough that a bug
+ *  cannot drain the float through fees alone. */
+export const FEE_CAP_PER_OP = () => num("STELLAR_FEE_CAP_PER_OP", 20_000);
+
+/**
+ * How long any single Horizon request may take before the client gives up.
+ *
+ * The SDK's default is 0, which means "wait forever" — on a serverless
+ * function that turns one hung Horizon into a request that burns the whole
+ * execution window and then dies without a usable error. 20 seconds is
+ * comfortably above a 5-second ledger close plus Horizon's own wait on a
+ * submission, and comfortably below the function limit.
+ *
+ * A submission that trips this timeout is resolved by hash, not retried
+ * blindly: see retry.ts.
+ */
+export const HORIZON_TIMEOUT_MS = () => num("STELLAR_HORIZON_TIMEOUT_MS", 20_000);
+
+/** Total submission attempts, including the first. Three gets through a
+ *  sequence-number collision and a fee surge without risking the clock. */
+export const SUBMIT_ATTEMPTS = () => Math.max(1, num("STELLAR_SUBMIT_ATTEMPTS", 3));
+
+/**
+ * How long a request will queue for its turn on a Courier account before being
+ * told to come back.
+ *
+ * Courier has one sender and one relayer, and the ledger takes one transaction
+ * per account per ledger, so concurrent requests are served one at a time (see
+ * server/sequence.ts). At roughly a ledger each, 30 seconds is about six turns
+ * — a QR code in front of a room, which is what this is for — and still inside
+ * a serverless execution window.
+ */
+export const SEQUENCE_WAIT_MS = () => num("STELLAR_SEQUENCE_WAIT_MS", 30_000);
+
+/**
+ * Channel accounts: comma-separated secrets, or empty.
+ *
+ * A channel is the source account of the envelope — it supplies the sequence
+ * number and pays the fee — while the operations inside stay sourced from the
+ * sender and the relayer. Each channel is therefore one more transaction that
+ * fits in a ledger, and it holds nothing but fee money. See server/channels.ts.
+ *
+ * Empty is a supported configuration and the default: submissions then queue
+ * on the funded account, exactly as they did before channels existed. Mint
+ * them with `npm run setup:channels`.
+ *
+ * As hot as the relayer key and worth a fraction of it. Rotate freely.
+ */
+export const CHANNEL_SECRETS = () => str("STELLAR_CHANNEL_SECRETS", "");
+
 /** Signs every redemption and sponsors every recipient reserve. Hot wallet. */
 export function relayerKeypair(): Keypair {
   return Keypair.fromSecret(str("STELLAR_RELAYER_SECRET"));

@@ -77,6 +77,42 @@ explicit sources:
 
 Signed by the relayer and by the recipient key that the claim link carries.
 
+### When the network has a bad minute
+
+Stellar accepts one transaction per account per ledger. The pitch is a QR code in front of
+a room, so concurrent requests are the normal case rather than the edge case, and Courier
+began with one sender and one relayer. Measured on testnet, four simultaneous sends
+produced **one** success and three `tx_bad_seq` failures.
+
+Four things sit between that and the person holding the phone:
+
+| | |
+| --- | --- |
+| [`channels.ts`](app/src/server/channels.ts) | A transaction's source account supplies the sequence number and pays the fee; every operation inside it may name a source of its own, and an operation source consumes no sequence number. So the envelope is sourced from a **channel** — an account holding a few XLM for fees and nothing else — while the money still leaves the sender and the relayer still sponsors the reserve. Each channel is another send that fits in the same ledger. |
+| [`sequence.ts`](app/src/server/sequence.ts) | One turn per account at a time, so two requests never read the same sequence number. Channels are what make that cheap: the queue now forms on accounts worth nothing rather than on the float. |
+| [`retry.ts`](app/src/server/retry.ts) | Decides what a failure means. A stolen sequence number or a fee below a surge is rebuilt and resent; a judged failure is reported as-is. Pure, no I/O, and unit-tested, because none of these branches can be reached by hand. |
+| reconciliation | A submission that times out is resolved by looking its hash up on the ledger, never by building a second envelope. Rebuilding after a timeout is how a payment engine pays twice. |
+
+Measured end to end, through the product's own HTTP API, against testnet:
+
+| Concurrent sends | Succeeded | Wall clock | Ledgers used |
+| --- | --- | --- | --- |
+| 4, one shared account | 1 of 4 | 36.7s | — |
+| 4, queued on one account | 4 of 4 | 22.3s | 4 |
+| 4, across 8 channels | 4 of 4 | 5.3s | 1 |
+| 8, across 8 channels | 8 of 8 | 6.9s | **1** |
+
+Eight channels, eight transactions, one ledger, each carrying a `create_claimable_balance`
+sourced from the sender. The one-per-ledger limit has not moved; it now applies to
+accounts that hold nothing worth queueing for.
+
+If a submission still cannot be settled, the answer is `submit_unconfirmed` — the one error
+code in the product that does not say "nothing was moved", because it does not know.
+
+Channels are optional and off by default: with `STELLAR_CHANNEL_SECRETS` empty, sends queue
+on the funded accounts instead, one per ledger. Both configurations are covered by
+`npm run e2e`. Mint a set with `npm run setup:channels` and check them with `npm run float`.
+
 ## Try it yourself
 
 [**courier.cash/try**](https://www.courier.cash/try) is a faucet that runs you through the
@@ -93,13 +129,15 @@ Takes about thirty seconds on a phone. Real ledger, real mechanism, play money.
 cd app
 npm install
 npm run setup:testnet   # mints and funds a testnet relayer + sender, writes .env
+npm run setup:channels  # optional: eight fee-paying channel accounts
 npm run dev             # http://localhost:3300
 ```
 
 `npm run e2e` is the one worth running. It drives the app's own HTTP API and checks every
 claim against raw Horizon rather than against the API's own answers, printing transaction
-hashes you can open on stellar.expert. Full command list and architecture notes in
-[`app/README.md`](app/README.md).
+hashes you can open on stellar.expert. `npm test` is the fast half: Node's own test runner
+over the submission policy and the account queue, no network and no keys. Full command
+list and architecture notes in [`app/README.md`](app/README.md).
 
 ## Layout
 
