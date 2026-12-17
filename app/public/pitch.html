@@ -109,6 +109,14 @@
   .g .h{font-family:var(--display);font-size:clamp(16px,1.7vw,21px);font-weight:600;
     letter-spacing:-.03em;line-height:1.14;margin-bottom:7px}
   .g .d{font-size:13.5px;color:var(--mute);line-height:1.4;font-weight:500}
+  /* "Soon" on a feature that is designed but not built. The slide used to
+     present all six as shipped, and three of them are not: handles, cash out
+     and passing onward have no code behind them. A deck that overstates one
+     thing is a deck somebody checks the rest of. */
+  .g .h .soon{font-family:var(--body);font-size:10.5px;font-weight:700;
+    letter-spacing:.09em;text-transform:uppercase;color:var(--mute);
+    border:1px solid var(--line);border-radius:999px;
+    padding:2px 6px 1px;margin-left:7px;vertical-align:2px;white-space:nowrap}
   .addr{font-family:var(--mono);font-size:clamp(11px,1.15vw,13.5px);letter-spacing:-.02em;
     color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:7px;
     padding:7px 9px;margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -369,6 +377,7 @@
 <section class="s">
   <p class="kicker">And more</p>
   <h2>One link, six things</h2>
+    <p class="sub">Three work today. Three are next.</p>
   <div class="gr">
 
     <div class="g">
@@ -383,7 +392,7 @@
       <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="3.5"/>
         <path d="M15.5 12v1.7a2.7 2.7 0 0 0 5.4 0V12A8.9 8.9 0 1 0 17.2 19"/></svg></div>
-      <div class="h">Send to a handle</div>
+      <div class="h">Send to a handle<span class="soon">soon</span></div>
       <div class="d">Pay an X account.</div>
     </div>
 
@@ -407,14 +416,14 @@
       <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <rect x="2.4" y="6" width="19.2" height="12.4" rx="2.2"/>
         <path d="M2.4 10.2h19.2"/><path d="M6.4 14.8h3.2"/></svg></div>
-      <div class="h">Cash out locally</div>
+      <div class="h">Cash out locally<span class="soon">soon</span></div>
       <div class="d">Licensed anchors, local cash.</div>
     </div>
 
     <div class="g">
       <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <path d="M20 17.5h-9.5a4.5 4.5 0 0 1 0-9H16"/><path d="M13.5 5.5 17 9l-3.5 3.5"/></svg></div>
-      <div class="h">Pass it onward</div>
+      <div class="h">Pass it onward<span class="soon">soon</span></div>
       <div class="d">No wallet. Ever.</div>
     </div>
 
