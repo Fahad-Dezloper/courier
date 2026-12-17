@@ -209,9 +209,14 @@ is at least honest about it. `package.json` now declares `engines`, so the
 platform picks the right one; set it in Project Settings too if you want to be
 certain.
 
-`vercel.json` registers one cron, hourly, on `/api/cron/sweep`. That route
-reclaims every expired claim, and it is not optional on mainnet. See
-[the sweep](#the-sweep) below.
+`vercel.json` registers one cron on `/api/cron/sweep`, which reclaims every
+expired claim. It is not optional on mainnet. See [the sweep](#the-sweep).
+
+It runs **once a day**, because that is the fastest a Hobby plan allows: an
+hourly schedule is rejected at deploy time, not at run time, so the build fails
+outright. A daily sweep means an expired claim comes home within a day of its
+deadline rather than within an hour. On a Pro plan change the schedule to
+`17 * * * *` and it will be the hour.
 
 ### Environment variables to set in Vercel
 
