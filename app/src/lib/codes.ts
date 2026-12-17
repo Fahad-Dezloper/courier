@@ -6,8 +6,9 @@
  *
  * The first seven are the codes the UI already renders differently and must
  * not change. The rest were added when the real engine landed: the UI falls
- * through to its generic "nothing left your balance" message for them, and the
- * faucet page at /try renders them explicitly.
+ * through to its generic "nothing left your balance" message for them. The
+ * faucet page that used to render them explicitly has been removed along with
+ * the route behind it, so the generic message is now the only renderer.
  */
 export type CourierErrorCode =
   | "not_found"

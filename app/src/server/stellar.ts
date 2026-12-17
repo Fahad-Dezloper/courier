@@ -15,12 +15,15 @@ import {
 
 import { ApiError } from "./errors";
 import {
+  DAILY_BUDGET_XLM,
   FEE_CAP_PER_OP,
   FEE_PER_OP,
   HORIZON_TIMEOUT_MS,
   HORIZON_URL,
   MIN_SENDER_FLOAT_XLM,
+  NETWORK,
   NETWORK_PASSPHRASE,
+  type StellarNetwork,
   SEQUENCE_WAIT_MS,
   SUBMIT_ATTEMPTS,
   relayerKeypair,
@@ -99,6 +102,62 @@ function server(): Horizon.Server {
 }
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Confirm that the Horizon we are talking to is on the network we are signing
+ * for, once per process, before any money moves.
+ *
+ * Deriving the passphrase and the URL from one `STELLAR_NETWORK` word already
+ * makes a mismatch unconfigurable from our side. This catches the other side:
+ * a custom `STELLAR_HORIZON_URL` pointed at the wrong network, a provider
+ * quietly serving testnet from a mainnet-looking hostname. Horizon's root
+ * endpoint reports its own `network_passphrase`, so the question has a cheap
+ * authoritative answer and there is no reason to assume instead.
+ *
+ * Fails closed, and loudly: signing a mainnet-valid envelope and handing it to
+ * a testnet operator means a replayable transaction that spends real float is
+ * now in someone else's logs.
+ */
+let verifiedNetworkFor: string | null = null;
+
+async function assertNetwork(): Promise<void> {
+  const url = HORIZON_URL();
+  const expected = NETWORK_PASSPHRASE();
+  if (verifiedNetworkFor === `${url}|${expected}`) return;
+
+  let reported: string | undefined;
+  try {
+    const r = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(HORIZON_TIMEOUT_MS()),
+    });
+    if (r.ok) {
+      reported = ((await r.json()) as { network_passphrase?: string })
+        .network_passphrase;
+    }
+  } catch {
+    // fall through to the unreachable branch below
+  }
+
+  if (!reported) {
+    throw new ApiError(
+      "server_misconfigured",
+      "Courier cannot reach the Stellar network right now. Nothing was moved.",
+      503,
+      `Horizon root unreadable at ${url}; refusing to sign unverified`,
+    );
+  }
+  if (reported !== expected) {
+    throw new ApiError(
+      "server_misconfigured",
+      "Courier is misconfigured and has stopped. Nothing was moved.",
+      503,
+      `network mismatch: ${url} reports ${JSON.stringify(reported)}, ` +
+        `STELLAR_NETWORK=${NETWORK()} expects ${JSON.stringify(expected)}`,
+    );
+  }
+  verifiedNetworkFor = `${url}|${expected}`;
+}
 
 // ── amounts ────────────────────────────────────────────────────────────────
 
@@ -553,6 +612,7 @@ export async function createClaim({
   expiresInHours: number;
   recipientPublicKey: string;
 }): Promise<CreatedClaim> {
+  await assertNetwork();
   const value = formatAmount(amountXlm);
   const sender = senderKeypair();
 
@@ -587,6 +647,22 @@ export async function createClaim({
       "The Courier float cannot cover that right now. Nothing was charged.",
       503,
       `spendable ${float.spendableXlm} < max(${needed}, floor ${MIN_SENDER_FLOAT_XLM()})`,
+    );
+  }
+
+  // The third floor, and the only one a caller cannot get around: what this
+  // account has already sent today, read off the ledger. The per-IP limit
+  // above it is a speed bump — it lives in memory, dies with the instance, and
+  // a home IPv6 connection owns more addresses than it can count. This one is
+  // arithmetic on public history, so scaling out does not raise it.
+  const budget = DAILY_BUDGET_XLM();
+  const spent = await spentTodayXLM(sender.publicKey());
+  if (spent + Number(value) > budget) {
+    throw new ApiError(
+      "rate_limited",
+      "Courier has sent as much as it sends in a day. Nothing was charged. Try again tomorrow.",
+      503,
+      `daily budget: ${spent} + ${value} > ${budget} XLM`,
     );
   }
 
@@ -676,6 +752,7 @@ export async function claimFunds({
   recipient: Keypair;
   balanceId: string;
 }): Promise<ClaimedFunds> {
+  await assertNetwork();
   const relayer = relayerKeypair();
   const srv = server();
 
@@ -818,6 +895,7 @@ export async function reclaim({ balanceId }: { balanceId: string }): Promise<{
   txHash: string;
   feeChargedStroops: string;
 }> {
+  await assertNetwork();
   const sender = senderKeypair();
 
   const balance = await loadBalance(balanceId);
@@ -866,6 +944,18 @@ export async function reclaim({ balanceId }: { balanceId: string }): Promise<{
 export type ClaimState = "pending" | "claimed" | "reclaimed" | "missing";
 
 export type ClaimStatus = {
+  /**
+   * Which network this claim lives on, carried with the claim rather than
+   * compiled into the UI.
+   *
+   * The product used to say "Stellar testnet" and "play money" in hardcoded
+   * strings, and link every receipt to the testnet explorer. On mainnet that
+   * tells a recipient their real money is a toy — the one lie a payment
+   * product must never tell, because somebody acts on it and throws the link
+   * away. The network is server configuration, so it travels with the server's
+   * answer.
+   */
+  network: StellarNetwork;
   state: ClaimState;
   /** Decimal string, as the ledger stores it. "0" when the entry is gone. */
   amount: string;
@@ -895,7 +985,7 @@ export async function getClaimStatus({
     // Horizon answers 400 for a malformed id, and a 400 would surface as
     // "we cannot read this link right now". A link that was retyped by hand or
     // cut short when it was forwarded is not a network problem: it is missing.
-    return { state: "missing", amount: "0", expiresAt: null };
+    return { network: NETWORK(), state: "missing", amount: "0", expiresAt: null };
   }
 
   let sender: string | null = null;
@@ -908,6 +998,7 @@ export async function getClaimStatus({
   try {
     const b = await server().claimableBalances().claimableBalance(balanceId).call();
     return {
+      network: NETWORK(),
       state: "pending",
       amount: b.amount,
       expiresAt: expiryOf(b as unknown as BalanceLike, sender),
@@ -923,10 +1014,11 @@ export async function getClaimStatus({
 
   const history = await readHistory(balanceId);
   if (!history.claim) {
-    return { state: "missing", amount: "0", expiresAt: null };
+    return { network: NETWORK(), state: "missing", amount: "0", expiresAt: null };
   }
 
   return {
+    network: NETWORK(),
     state: history.claim.source_account === sender ? "reclaimed" : "claimed",
     // A `claim_claimable_balance` operation carries no amount — the entry it
     // emptied is gone. The amount comes from the `create_claimable_balance`
@@ -1028,6 +1120,70 @@ type BalanceOperation = {
  * it. If that route is unavailable we degrade to "missing" rather than
  * guessing — see the retention warning on getClaimStatus.
  */
+/**
+ * How much XLM this account has locked into new claims in the last 24 hours,
+ * read off the ledger.
+ *
+ * This is the cap that holds. Every other limit in the product lives in a
+ * `Map` in one serverless instance's memory: it resets on a cold start, it is
+ * multiplied by however many instances the traffic provokes, and the per-IP
+ * key is free to change. The ledger is none of those things. A caller cannot
+ * forge an operation they did not submit, cannot un-submit one they did, and
+ * cannot get a second budget by arriving on a second instance.
+ *
+ * It costs one extra Horizon read per send, which is the right price.
+ *
+ * Fails CLOSED: if Horizon cannot be read, this reports the full budget as
+ * already spent, so an outage stops the money rather than freeing it. An
+ * unauthenticated endpoint that spends real float must not treat "I could not
+ * check" as "go ahead".
+ */
+export async function spentTodayXLM(publicKey: string): Promise<number> {
+  const since = Date.now() - 24 * 3600 * 1000;
+  let url =
+    `${HORIZON_URL()}/accounts/${publicKey}/operations` +
+    `?order=desc&limit=200&include_failed=false`;
+  let total = 0;
+
+  // Bounded: 200 operations a page, at most five pages. A thousand operations
+  // is far more than a day's traffic at any budget this product sets, and the
+  // loop must not become unbounded work on an endpoint anyone can call.
+  for (let page = 0; page < 5; page += 1) {
+    let body: {
+      _embedded?: { records?: (BalanceOperation & { created_at?: string })[] };
+      _links?: { next?: { href?: string } };
+    };
+    try {
+      const r = await fetch(url, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(HORIZON_TIMEOUT_MS()),
+      });
+      if (!r.ok) return DAILY_BUDGET_XLM();
+      body = await r.json();
+    } catch {
+      return DAILY_BUDGET_XLM();
+    }
+
+    const records = body?._embedded?.records ?? [];
+    if (records.length === 0) return total;
+
+    for (const op of records) {
+      const at = op.created_at ? Date.parse(op.created_at) : NaN;
+      // Descending order, so the first record older than the window ends it.
+      if (Number.isFinite(at) && at < since) return total;
+      if (op.type === "create_claimable_balance") {
+        const amount = Number(op.amount);
+        if (Number.isFinite(amount)) total += amount;
+      }
+    }
+
+    const next = body?._links?.next?.href;
+    if (!next || records.length < 200) return total;
+    url = next;
+  }
+  return total;
+}
+
 async function readHistory(balanceId: string): Promise<{
   claim: BalanceOperation | null;
   created: BalanceOperation | null;
@@ -1057,4 +1213,93 @@ async function readHistory(balanceId: string): Promise<{
 
 async function findClaimOperation(balanceId: string): Promise<BalanceOperation | null> {
   return (await readHistory(balanceId)).claim;
+}
+
+// ── the sweeper ────────────────────────────────────────────────────────────
+
+/**
+ * Every claim of ours whose deadline has passed and which nobody collected.
+ *
+ * This exists because the product's security argument was quietly false. The
+ * comments in derive.ts leaned on claims being "open for hours or days before
+ * the sender can reclaim", which is what makes a four-word passphrase
+ * defensible. The ledger says otherwise: the recipient's claimant is
+ * `predicateUnconditional`, so it never expires, and the deadline only makes
+ * the *sender's* claimant satisfiable. Nothing swept. A link that leaked, or a
+ * passphrase that was eventually guessed, stayed spendable forever.
+ *
+ * A sweep turns that argument back into a true one: after the deadline the
+ * money comes home, and the window a leaked link is worth anything in is the
+ * window the sender chose.
+ */
+export async function listReclaimable(limit = 50): Promise<
+  { balanceId: string; amount: string; expiresAt: string | null }[]
+> {
+  const sender = senderKeypair().publicKey();
+  const url =
+    `${HORIZON_URL()}/claimable_balances/?claimant=${sender}` +
+    `&order=desc&limit=${Math.min(200, Math.max(1, limit))}`;
+
+  let body: {
+    _embedded?: {
+      records?: (BalanceLike & { id?: string; amount?: string })[];
+    };
+  };
+  try {
+    const r = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(HORIZON_TIMEOUT_MS()),
+    });
+    if (!r.ok) return [];
+    body = await r.json();
+  } catch {
+    return [];
+  }
+
+  const now = Date.now();
+  const due: { balanceId: string; amount: string; expiresAt: string | null }[] = [];
+  for (const b of body?._embedded?.records ?? []) {
+    if (!b.id) continue;
+    const expiresAt = expiryOf(b, sender);
+    // No parsable deadline means we cannot show it is ours to take. Leave it:
+    // a sweeper that guesses is a sweeper that takes a recipient's money.
+    if (!expiresAt) continue;
+    const at = Date.parse(expiresAt);
+    if (!Number.isFinite(at) || at > now) continue;
+    due.push({ balanceId: b.id, amount: b.amount ?? "0", expiresAt });
+  }
+  return due;
+}
+
+/**
+ * Reclaim everything that is due, one at a time.
+ *
+ * Serial on purpose. Each reclaim is a transaction from the sender account,
+ * and the queue in sequence.ts already serialises those; firing them together
+ * would just fill the queue and start timing out. A sweep is not in a hurry.
+ */
+export async function sweepExpired(max = 25): Promise<{
+  swept: { balanceId: string; amount: string; txHash: string }[];
+  failed: { balanceId: string; reason: string }[];
+}> {
+  await assertNetwork();
+  const due = (await listReclaimable()).slice(0, Math.max(0, max));
+  const swept: { balanceId: string; amount: string; txHash: string }[] = [];
+  const failed: { balanceId: string; reason: string }[] = [];
+
+  for (const item of due) {
+    try {
+      const r = await reclaim({ balanceId: item.balanceId });
+      swept.push({ balanceId: item.balanceId, amount: item.amount, txHash: r.txHash });
+    } catch (err) {
+      // One bad entry must not end the sweep: the next one may be fine, and a
+      // balance claimed by its recipient between listing and reclaiming is an
+      // ordinary race, not a fault.
+      failed.push({
+        balanceId: item.balanceId,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  return { swept, failed };
 }

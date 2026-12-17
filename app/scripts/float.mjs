@@ -4,7 +4,7 @@
  * "Balance" tells you almost nothing here: every outstanding claim and every
  * recipient account the relayer has sponsored raises an account's minimum
  * balance, and what is below the minimum cannot move. This prints both
- * numbers, plus how many more recipients the float supports, so a dry faucet
+ * numbers, plus how many more sends the float supports, so an empty account
  * is diagnosable in one command.
  *
  * It reads the same .env the app does, and prints public keys only.
@@ -70,7 +70,7 @@ async function show(label, secret) {
     `         sponsoring ${a.num_sponsoring ?? 0} entries  (each outstanding claim and each recipient account costs 2)`,
   );
   console.log(
-    `         ≈ ${Math.floor(spendable / (1 + Number(env("FAUCET_AMOUNT_XLM", 3))))} more faucet recipients`,
+    `         ≈ ${Math.floor(spendable / (1 + Number(env("COURIER_MAX_SEND_XLM", 5))))} more sends at the cap`,
   );
 }
 

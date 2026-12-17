@@ -505,8 +505,8 @@
 <section class="s ctr">
   <div id="qr"><div class="fb">courier.cash</div></div>
   <p class="dom">Scan it. Get paid.</p>
-  <p class="scanline">Claim 3 testnet XLM on your phone, in about thirty seconds.</p>
-  <p class="foot">courier.cash &middot; real ledger, real mechanism, play money</p>
+  <p class="scanline">Send money to someone who has no wallet, in about thirty seconds.</p>
+  <p class="foot">courier.cash &middot; real ledger, real mechanism</p>
 </section>
 
 </div>
@@ -517,9 +517,11 @@
   try{
     if (typeof qrcode === 'function'){
       var q = qrcode(0, 'M');
-      /* the faucet, not the home page: scanning this mints a real claimable
-         balance on testnet and walks the scanner through collecting it */
-      q.addData('https://courier.cash/try');
+      /* the send screen. The faucet that used to live at /try was removed
+         before mainnet: a page that mints a claimable balance to anyone who
+         loads it is a page that gives strangers real money, and no rate limit
+         held, since they all lived in one serverless instance's memory. */
+      q.addData('https://courier.cash/');
       q.make();
       document.getElementById('qr').innerHTML = q.createSvgTag({cellSize:4, margin:0, scalable:true});
     }

@@ -59,7 +59,7 @@ async function main() {
     "# Never commit this file; .gitignore already covers .env*.",
     "",
     `STELLAR_HORIZON_URL=${HORIZON}`,
-    'STELLAR_NETWORK_PASSPHRASE="Test SDF Network ; September 2015"',
+    "STELLAR_NETWORK=testnet",
     "STELLAR_FEE_PER_OP=1000",
     "",
     "# Signs every redemption and sponsors every recipient reserve.",
@@ -72,10 +72,6 @@ async function main() {
     "COURIER_MIN_FLOAT_XLM=25",
     "COURIER_SEND_PER_IP_PER_HOUR=10",
     "",
-    "FAUCET_AMOUNT_XLM=3",
-    "FAUCET_EXPIRES_HOURS=24",
-    "FAUCET_PER_IP_PER_DAY=10",
-    "FAUCET_GLOBAL_PER_DAY=200",
     "",
   ];
 

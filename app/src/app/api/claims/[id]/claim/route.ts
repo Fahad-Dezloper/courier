@@ -27,6 +27,12 @@ import { body, fail, ok } from "@/server/respond";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** The submission queue waits up to STELLAR_SEQUENCE_WAIT_MS (30s) for a turn
+ *  on an account, and each Horizon call gets up to 20s. A platform limit
+ *  below that kills the request before the app can answer "busy" itself,
+ *  which looks to the caller like a lost payment rather than a refusal. */
+export const maxDuration = 60;
+
 const HOUR = 3_600_000;
 
 /** Guessing the passphrase offline is cheaper than guessing it here, so this

@@ -44,7 +44,7 @@ Vercel does not set that variable, so deployments build to `.next` as normal.
 every claim against raw Horizon rather than against the API's own answers, and
 prints transaction hashes you can open on stellar.expert. It covers: create,
 the recipient account's 404-then-funded transition, wrong passphrase, a
-truncated link, the claim itself, claiming twice, the faucet's per-IP cap
+truncated link, the claim itself, claiming twice,
 tripping, and reclaim before and after the deadline.
 
 ---
@@ -54,7 +54,6 @@ tripping, and reclaim before and after the deadline.
 ```
 src/app/page.tsx            Send screen
 src/app/claim/[id]/page.tsx Claim screen
-src/app/try/page.tsx        The faucet: a stranger scans a QR and lands here
 
 src/lib/courier.ts          The ONLY module the screens import. A browser
                             client for the routes below. Knows no Stellar.
@@ -64,7 +63,6 @@ src/app/api/claims/              POST   create a claim
 src/app/api/claims/[id]/         GET    status, read off the ledger
 src/app/api/claims/[id]/claim/   POST   redeem
 src/app/api/claims/[id]/reclaim/ POST   sender takes it back
-src/app/api/faucet/              GET    faucet state   POST  mint one
 
 src/server/stellar.ts       The transaction engine
 src/server/derive.ts        The split key: link half + passphrase half -> keypair
@@ -154,60 +152,66 @@ is what the `/v1` in the domain string is for.
 
 ---
 
-## The faucet — `/try`
+## What bounds the money
 
-A visitor scans a QR on the pitch deck, lands on `/try`, and **a fresh
-claimable balance is created for them out of Courier's own float**. The page
-hands over the two things a real sender would have messaged them, and the
-button drops them into `/claim/<id>` with nothing pre-filled but the link half.
-They type the passphrase like anyone else.
+`/api/claims` is unauthenticated: it takes an amount, locks it out of the
+float, and hands the caller back a link. There are no accounts yet, so three
+caps stand between the float and a for-loop, and only two of them are real.
 
-Every visitor needs their own claim: a claimable balance can be claimed exactly
-once, so a single link printed on a slide would work for exactly one person in
-the room.
+**1. Per address, in memory.** `COURIER_SEND_PER_IP_PER_HOUR`, counted per
+IPv6 /64 rather than per address, because one home connection is handed 18
+quintillion of those and a per-address cap is free to walk past. It still lives
+in a `Map` in one serverless instance's memory, so it dies on a cold start and
+multiplies by however many instances the traffic provokes. A speed bump.
 
-The page says plainly that this is Stellar testnet and the XLM has no value,
-while being equally plain that the transactions, the accounts and the mechanism
-are genuine.
+**2. The daily budget, measured off the ledger.** `COURIER_DAILY_BUDGET_XLM`
+is the total XLM that may go into new claims in a rolling 24 hours, and it is
+computed by summing the sender account's own `create_claimable_balance`
+operations on chain. That number cannot be reset by a cold start, cannot be
+raised by provoking more instances, and cannot be side-stepped by arriving from
+a different address. It fails closed: if Horizon cannot be read, the budget
+reads as fully spent, because an endpoint that spends real money must not treat
+"I could not check" as "go ahead".
 
-A reload reuses the claim already issued to that tab (kept in `sessionStorage`)
-instead of minting a second one.
+**3. The float floor.** `COURIER_MIN_FLOAT_XLM`, checked against the live
+balance on every call, so the relayer always keeps enough to redeem what is
+already outstanding.
 
-### Caps
-
-`/api/faucet` and `/api/claims` both spend float with no authentication in
-front of them, so both are capped. Three layers, strongest last:
-
-1. **per IP**, rolling window — `FAUCET_PER_IP_PER_DAY`,
-   `COURIER_SEND_PER_IP_PER_HOUR`
-2. **global**, rolling 24 hours — `FAUCET_GLOBAL_PER_DAY`
-3. **the float floor** — `COURIER_MIN_FLOAT_XLM`, checked against the ledger on
-   every request
-
-The per-IP cap is deliberately 10 rather than 1 or 2. The faucet exists for a
-QR code on a slide, and **a room full of people at a demo day shares one NAT
-address** — a tight per-IP cap would serve two of them and turn the rest away.
-The global cap and the float floor are what bound the burn; the per-IP one is
-there to stop a scripted loop, not to ration a venue. Budget per recipient is
-`FAUCET_AMOUNT_XLM` plus 1 XLM of locked reserve, so the default caps can cost
-up to 800 XLM a day.
-
-A cap that trips returns a sentence, not a stack trace, and the UI renders it
-as written. A relayer that can no longer sponsor an account reserve is caught
-the same way, before a link that could not be claimed gets created.
-
-**Honest limitation:** layers 1 and 2 are a `Map` in module scope. On Vercel
-that is per serverless instance and dies with it, so a caller spread across
-cold starts gets more than the cap. It is a speed bump. Layer 3 is the real
-gate. For anything past a demo this wants Vercel KV or Upstash behind the same
-`reserve()` signature in `src/server/ratelimit.ts` — which is why that file is
+The honest summary: cap 1 is a nuisance to an attacker, caps 2 and 3 are
+arithmetic they cannot argue with. Keep the float small anyway. For anything
+past a launch float, cap 1 wants Vercel KV or Upstash behind the same
+`reserve()` signature in `src/server/ratelimit.ts`, which is why that file is
 separate.
+
+### What a send actually costs
+
+Worth knowing before pricing anything. Each outstanding claim locks about
+1 XLM of reserve, returned when it is claimed or reclaimed. But a *successful*
+claim opens a brand-new account for the recipient, sponsored by the relayer,
+and that sponsorship is permanent: the recipient would have to merge the
+account to release it, and nothing in the product asks them to. So every
+delivered payment costs the relayer roughly 1 XLM that does not come back.
+
+At a 5 XLM cap and a 1% fee that is 0.05 XLM of revenue against 1 XLM of sunk
+reserve. The unit economics only work at larger amounts, or if recipients
+eventually sweep and close their accounts. This is a product question, not a
+bug, but the deck's "1%" slide does not yet account for it.
 
 ---
 
 ## Deploying to Vercel
 
-Root Directory: **`app`**. Framework preset: Next.js. Nothing else is special.
+Root Directory: **`app`**. Framework preset: Next.js.
+
+**Node must be 22.12 or later.** `@stellar/stellar-sdk` 17 requires it, and a
+build on Vercel's older default fails on install rather than at runtime, which
+is at least honest about it. `package.json` now declares `engines`, so the
+platform picks the right one; set it in Project Settings too if you want to be
+certain.
+
+`vercel.json` registers one cron, hourly, on `/api/cron/sweep`. That route
+reclaims every expired claim, and it is not optional on mainnet. See
+[the sweep](#the-sweep) below.
 
 ### Environment variables to set in Vercel
 
@@ -218,26 +222,45 @@ transactions and hold the float, and in the browser they are simply gone.
 
 | variable | required | what it is |
 | --- | --- | --- |
+| `STELLAR_NETWORK` | no, but set it | `public` or `testnet`. Defaults to `testnet`. The passphrase and the default Horizon are both derived from it, so the two cannot disagree. |
 | `STELLAR_RELAYER_SECRET` | **yes — secret** | Signs every redemption, pays every fee, sponsors every recipient reserve. A hot wallet. |
 | `STELLAR_SENDER_SECRET` | **yes — secret** | The account the money leaves, and where a reclaim returns it. |
-| `STELLAR_HORIZON_URL` | no | Default `https://horizon-testnet.stellar.org` |
-| `STELLAR_NETWORK_PASSPHRASE` | no | Default `Test SDF Network ; September 2015` |
-| `STELLAR_FEE_PER_OP` | no | Max fee per operation in stroops. Default 1000. |
-| `COURIER_MAX_SEND_XLM` | no | Largest single link `/api/claims` will create. Default 100. |
+| `CRON_SECRET` | **on mainnet — secret** | Authorises the hourly sweep. Empty refuses every call rather than allowing every call. `openssl rand -hex 32`. |
+| `STELLAR_CHANNEL_SECRETS` | no — secret | Comma-separated fee-paying channel keys. Empty is supported; with them a burst fits in one ledger instead of one per ledger. |
+| `STELLAR_HORIZON_URL` | no | Defaults to SDF's instance for the chosen network. Worth overriding: SDF keeps one year of history and its rate limit is unpublished. |
+| `COURIER_MAX_SEND_XLM` | no | Largest single link. Default 5 on mainnet, 100 on testnet. **Read the note in `config.ts` before raising it** — this number and the passphrase width move together. |
+| `COURIER_DAILY_BUDGET_XLM` | no | Total XLM into new claims per rolling 24h. Default 50 on mainnet, 10000 on testnet. Measured off the ledger, so it is the one cap that holds. |
 | `COURIER_MIN_FLOAT_XLM` | no | Stop creating claims below this spendable balance. Default 25. |
-| `COURIER_SEND_PER_IP_PER_HOUR` | no | Default 10. |
-| `FAUCET_AMOUNT_XLM` | no | Default 3. |
-| `FAUCET_EXPIRES_HOURS` | no | Default 24. |
-| `FAUCET_PER_IP_PER_DAY` | no | Default 10. |
-| `FAUCET_GLOBAL_PER_DAY` | no | Default 200. |
+| `COURIER_SEND_PER_IP_PER_HOUR` | no | Default 10. Per /64, and a speed bump rather than a gate. |
+| `STELLAR_FEE_PER_OP` | no | Max fee per operation in stroops. Default 1000. |
+| `STELLAR_FEE_CAP_PER_OP` | no | Ceiling the engine escalates to under surge. Default 20000. |
+| `STELLAR_HORIZON_TIMEOUT_MS` | no | Default 20000. The SDK's own default is wait-forever. |
+| `STELLAR_SUBMIT_ATTEMPTS` | no | Default 3. |
+| `STELLAR_SEQUENCE_WAIT_MS` | no | How long a send queues for a turn before answering busy. Default 30000. |
 
-The two marked **secret** are the entire secret surface of this app. Mark them
-as sensitive in Vercel, and give them to Production and Preview separately if
-you do not want preview deployments spending production float.
+Everything marked **secret** is the secret surface of this app. Mark each one
+sensitive in Vercel, and give Production and Preview separate values, or a
+preview deployment spends production float.
 
 `.env` is git-ignored (`app/.gitignore`, with `!.env.example` so the template
-is committed). Testnet keys only — `npm run setup:testnet` will not overwrite
-an existing `.env`, so rotating keys is a deliberate act.
+is committed). `npm run setup:testnet` will not overwrite an existing `.env`,
+so rotating keys is a deliberate act. For mainnet, `npm run setup:mainnet --
+--yes` mints keys into `.env.mainnet` and prints only the public ones. It
+deliberately cannot fund anything: there is no friendbot on mainnet, and
+sending real money should be a transaction you sign yourself.
+
+### The sweep
+
+`/api/cron/sweep` reclaims every claim whose deadline has passed. It reads the
+sender's own claimable balances, takes only those with a parsable expiry that
+is already in the past, and reclaims them one at a time.
+
+It is not housekeeping. "Unclaimed money returns itself" was true only in the
+sense that the sender *could* take it back; nothing ever did. The recipient's
+claimant is unconditional, so it never expires, and the deadline only makes the
+sender's claimant satisfiable. A link that leaked stayed spendable for as long
+as nobody noticed, which is what made the four-word passphrase a worse bet than
+it reads. The sweep is what turns the deadline into a deadline.
 
 There is no database. The server stores nothing: no claim records, no
 passphrases, no link keys. Everything it needs it reads back off the ledger.

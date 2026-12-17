@@ -8,7 +8,6 @@
  * and checks every claim against raw Horizon rather than against the API's own
  * answers. Nine phases:
  *
- *   1  the faucet's advertised state
  *   2  create a claim, confirm the balance exists on the ledger
  *   3  confirm the recipient account does NOT exist yet (404 from Horizon)
  *   4  wrong passphrase is refused, with no transaction submitted
@@ -17,7 +16,7 @@
  *      sourced from the relayer and the recipient whoever sourced the envelope
  *   7  the recipient now exists and holds the money
  *   8  claiming again is refused as already_claimed
- *   9  the faucet's per-IP cap trips, and the reclaim path works end to end
+ *   9  the daily budget holds, and the reclaim path works end to end
  *
  * Every transaction hash it prints is real and openable on
  * https://stellar.expert/explorer/testnet/
@@ -79,15 +78,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   log(`\nCourier end-to-end  →  ${BASE}  /  ${HORIZON}\n`);
 
-  // ── 1. faucet state ──────────────────────────────────────────────────────
-  log("1. faucet state");
-  const info = await api("/api/faucet");
-  assert(info.status === 200, "GET /api/faucet answers 200", String(info.status));
-  assert(info.body.ready === true, "faucet reports itself ready", info.body.message ?? "");
-  log(`        amount=${info.body.amount} XLM  perIp=${info.body.perIpPerDay}  global=${info.body.globalPerDay}`);
-
   // ── 2. create ────────────────────────────────────────────────────────────
-  log("\n2. create a claim through the app");
+  log("\n1. create a claim through the app");
   const created = await api("/api/claims", {
     method: "POST",
     body: { amount: 4.5, expiresInHours: 24 },
@@ -125,12 +117,12 @@ async function main() {
   assert(claimants.length === 2, "there is a second claimant (the reclaim path)");
 
   // ── 3. the recipient does not exist yet ─────────────────────────────────
-  log("\n3. the recipient account before the claim");
+  log("\n2. the recipient account before the claim");
   const before = await horizon(`/accounts/${recipientPublicKey}`);
   assert(before.status === 404, "Horizon returns 404: the account does not exist", String(before.status));
 
   // ── 4. wrong passphrase ─────────────────────────────────────────────────
-  log("\n4. wrong passphrase");
+  log("\n3. wrong passphrase");
   const wrong = await api(`/api/claims/${balanceId}/claim`, {
     method: "POST",
     body: { linkKey, passphrase: "amber-lantern-cedar-otter" },
@@ -143,7 +135,7 @@ async function main() {
   assert(stillMissing.status === 404, "no account was created by the failed attempt");
 
   // ── 5. truncated link ───────────────────────────────────────────────────
-  log("\n5. a link whose fragment was eaten in transit");
+  log("\n4. a link whose fragment was eaten in transit");
   const noKey = await api(`/api/claims/${balanceId}/claim`, {
     method: "POST",
     body: { passphrase },
@@ -160,7 +152,7 @@ async function main() {
   );
 
   // ── 6. the real claim ───────────────────────────────────────────────────
-  log("\n6. the claim");
+  log("\n5. the claim");
   const claimed = await api(`/api/claims/${balanceId}/claim`, {
     method: "POST",
     body: { linkKey, passphrase },
@@ -225,7 +217,7 @@ async function main() {
   log(`        fee charged  ${tx.body?.fee_charged} stroops`);
 
   // ── 7. the recipient now exists ─────────────────────────────────────────
-  log("\n7. the recipient account after the claim");
+  log("\n6. the recipient account after the claim");
   const after = await horizon(`/accounts/${recipientPublicKey}`);
   assert(after.status === 200, "the account exists now", String(after.status));
   const native = (after.body?.balances ?? []).find((b) => b.asset_type === "native");
@@ -237,7 +229,7 @@ async function main() {
   assert(status.body?.state === "claimed", "the app reports state=claimed", status.body?.state);
 
   // ── 8. claiming twice ───────────────────────────────────────────────────
-  log("\n8. claiming the same link again");
+  log("\n7. claiming the same link again");
   const again = await api(`/api/claims/${balanceId}/claim`, {
     method: "POST",
     body: { linkKey, passphrase },
@@ -245,24 +237,8 @@ async function main() {
   assert(again.status === 409, "refused with 409", String(again.status));
   assert(again.body?.error === "already_claimed", "code is already_claimed", again.body?.error);
 
-  // ── 9a. the faucet, and its cap ─────────────────────────────────────────
-  log("\n9. the faucet cap");
-  const perIp = Number(info.body.perIpPerDay ?? 2);
-  let tripped = false;
-  for (let i = 0; i < perIp + 1; i += 1) {
-    const hit = await api("/api/faucet", { method: "POST" });
-    if (hit.status === 200) {
-      hashes.push([`faucet #${i + 1}`, hit.body.txHash]);
-      log(`        faucet ${i + 1}: 200  ${hit.body.amount} XLM  tx ${hit.body.txHash}`);
-    } else {
-      log(`        faucet ${i + 1}: ${hit.status}  ${hit.body?.error}  "${hit.body?.message}"`);
-      if (hit.body?.error === "rate_limited") tripped = true;
-    }
-  }
-  assert(tripped, `the per-IP cap of ${perIp} trips on the next request`);
-
-  // ── 9b. reclaim ─────────────────────────────────────────────────────────
-  log("\n10. reclaim");
+  // ── 8. reclaim ─────────────────────────────────────────────────────────
+  log("\n8. reclaim");
   const short = await api("/api/claims", {
     method: "POST",
     body: { amount: 1, expiresInHours: 30 / 3600 },

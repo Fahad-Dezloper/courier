@@ -1,5 +1,5 @@
 import { ApiError } from "@/server/errors";
-import { MAX_SEND_XLM, SEND_PER_IP_PER_HOUR } from "@/server/config";
+import { MAX_SEND_XLM, NETWORK, SEND_PER_IP_PER_HOUR } from "@/server/config";
 import { issueClaim } from "@/server/issue";
 import { clientIp, humanWait, reserve } from "@/server/ratelimit";
 import { body, fail, ok } from "@/server/respond";
@@ -18,6 +18,12 @@ import { body, fail, ok } from "@/server/respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** The submission queue waits up to STELLAR_SEQUENCE_WAIT_MS (30s) for a turn
+ *  on an account, and each Horizon call gets up to 20s. A platform limit
+ *  below that kills the request before the app can answer "busy" itself,
+ *  which looks to the caller like a lost payment rather than a refusal. */
+export const maxDuration = 60;
 
 const HOUR = 3_600_000;
 
@@ -62,6 +68,11 @@ export async function POST(req: Request) {
     try {
       const claim = await issueClaim({ amountXlm: value, expiresInHours: hours });
       return ok({
+        // Which network this claim is on, so the sender's screen can label it
+        // without a second round trip. The alternative was a follow-up read
+        // whose failure left the badge saying nothing, and a receipt link
+        // withheld until it answered.
+        network: NETWORK(),
         balanceId: claim.balanceId,
         linkKey: claim.linkKey,
         passphrase: claim.passphrase,

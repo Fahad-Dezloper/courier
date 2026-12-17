@@ -215,7 +215,13 @@ export default function SendPage() {
                   so none of that sentence was carrying anything. What is left
                   is the network and the amount, centred. */}
               <div className="center">
-                <p className="eyebrow">Stellar testnet</p>
+                {/* "testnet" only when the server has said testnet, and it says
+                    so in the create response, so the word is right in the first
+                    paint. Anything else names the chain and stops there rather
+                    than guessing a network at the sender. */}
+                <p className="eyebrow">
+                  {created.network === "testnet" ? "Stellar testnet" : "Stellar"}
+                </p>
                 <h1 className="title num" style={{ marginTop: 6 }}>
                   {money(createdAmount)}
                 </h1>
@@ -239,9 +245,13 @@ export default function SendPage() {
                 />
               </div>
 
+              {/* The network arrives with the claim, so the receipt points at
+                  the right explorer from the first paint. It used to be built
+                  on a compiled-in network, which on mainnet lands the sender on
+                  "transaction not found" and reads as the money not moving. */}
               <p className="hint center" style={{ marginTop: 14 }}>
                 <a
-                  href={explorerTx(created.txHash)}
+                  href={explorerTx(created.txHash, created.network)}
                   target="_blank"
                   rel="noreferrer noopener"
                   style={{ textDecoration: "underline", textUnderlineOffset: 3 }}
@@ -335,7 +345,8 @@ export default function SendPage() {
               )}
 
               {/* amount — XLM, not dollars: this build settles in native XLM
-                  on Stellar testnet, and the sigil has to say so. */}
+                  on Stellar, and the sigil has to say so. Which network's XLM
+                  is not known on this screen and is not claimed here. */}
               <div className="amount-field" data-filled={amount.length > 0}>
                 <input
                   className="amount-input"
@@ -350,7 +361,7 @@ export default function SendPage() {
                     if (e.key === "Enter") onSend();
                   }}
                   placeholder="0"
-                  aria-label="Amount to send, in testnet XLM"
+                  aria-label="Amount to send, in XLM"
                   style={{ width: inputWidth }}
                 />
                 <span className="amount-sizer" ref={sizerRef} aria-hidden="true">

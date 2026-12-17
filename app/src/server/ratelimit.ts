@@ -82,6 +82,10 @@ export function reserve(key: string, limit: number, windowMs: number): Reservati
   stamps.push(now);
   buckets.set(key, stamps);
 
+  // Which slot is mine: the one just pushed. Releasing used to search by
+  // timestamp value, so two reservations landing in the same millisecond —
+  // ordinary under load, which is exactly when this matters — had one release
+  // give back the other's slot.
   let released = false;
   return {
     ok: true,
@@ -90,7 +94,7 @@ export function reserve(key: string, limit: number, windowMs: number): Reservati
       if (released) return;
       released = true;
       const current = buckets.get(key) ?? [];
-      const at = current.indexOf(now);
+      const at = current.lastIndexOf(now);
       if (at !== -1) {
         current.splice(at, 1);
         buckets.set(key, current);
@@ -117,13 +121,41 @@ export function clientIp(req: Request): string {
   const fwd = req.headers.get("x-forwarded-for");
   if (fwd) {
     const first = fwd.split(",")[0]?.trim();
-    if (first) return first;
+    if (first) return normaliseIp(first);
   }
-  return (
-    req.headers.get("x-real-ip") ??
-    req.headers.get("cf-connecting-ip") ??
-    "unknown"
-  );
+  const direct =
+    req.headers.get("x-real-ip") ?? req.headers.get("cf-connecting-ip");
+  return direct ? normaliseIp(direct) : "unknown";
+}
+
+/**
+ * Collapse an address to the smallest unit a person plausibly controls.
+ *
+ * IPv4 is one address per key. IPv6 is not: a single residential connection is
+ * handed a /64, which is 18 quintillion addresses, so keying on the full
+ * address lets anyone on an ordinary home line take an unlimited number of
+ * slots one request at a time. This is not a header-forgery problem — it is
+ * true even where the proxy is honest. Key on the /64 instead, which is the
+ * subscriber, not the socket.
+ */
+function normaliseIp(raw: string): string {
+  const ip = raw.replace(/^\[|\]$/g, "").split("%")[0] ?? raw;
+  if (!ip.includes(":")) return ip;
+
+  // Expand :: so the first four groups can be read positionally.
+  const [head = "", tail = ""] = ip.split("::", 2);
+  const headGroups = head ? head.split(":") : [];
+  const tailGroups = tail ? tail.split(":") : [];
+  const fill = ip.includes("::")
+    ? Array(Math.max(0, 8 - headGroups.length - tailGroups.length)).fill("0")
+    : [];
+  const groups = [...headGroups, ...fill, ...tailGroups];
+  if (groups.length < 4) return ip;
+
+  return groups
+    .slice(0, 4)
+    .map((g) => (g === "" ? "0" : g.toLowerCase().replace(/^0+(?=.)/, "")))
+    .join(":") + "::/64";
 }
 
 export function humanWait(ms: number): string {

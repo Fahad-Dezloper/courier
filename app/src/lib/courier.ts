@@ -38,6 +38,8 @@
  */
 
 import type { CourierErrorCode } from "./codes";
+import type { Network } from "./format";
+import { SITE_ORIGIN } from "./site";
 
 export type { CourierErrorCode };
 
@@ -46,7 +48,8 @@ export type { CourierErrorCode };
 export type ClaimState = "pending" | "claimed" | "reclaimed" | "missing";
 
 export type CreateClaimInput = {
-  /** Amount in XLM, as a decimal number. Testnet XLM, on this deployment. */
+  /** Amount in XLM, as a decimal number. Which network's XLM is the server's
+   *  business: it answers with it on the claim-status read. */
   amount: number;
   /** How long the sender's funds stay locked before they can take them back. */
   expiresInHours: number;
@@ -58,6 +61,15 @@ export type CreateClaimResult = {
   /** Short, human-sayable. Deliberately NOT part of claimUrl. */
   passphrase: string;
   txHash: string;
+  /**
+   * Which network the claim was made on, straight from the create response.
+   *
+   * It arrives with the claim rather than after it, so the send screen can
+   * label the network and link the receipt in the same paint. Null only if the
+   * server answered with something other than the two known words, which the
+   * screen reads as "do not name a network" rather than as a default.
+   */
+  network: Network | null;
 };
 
 export type ClaimFundsInput = {
@@ -86,6 +98,19 @@ export type GetClaimStatusResult = {
   /** ISO 8601. The moment the sender may take the money back. */
   expiresAt: string;
   senderLabel: string;
+  /**
+   * Which network this claim lives on, straight from the server.
+   *
+   * The screens used to compile "Stellar testnet" into their copy and link
+   * every receipt to the testnet explorer. On mainnet that tells a recipient
+   * their real money is play money, so the network travels with the claim.
+   *
+   * `null` only on the one path that never reaches the server: a link whose
+   * fragment did not survive the trip, below. Nothing is known about that
+   * claim, the network included, and guessing a word here would put the guess
+   * on screen. The screens treat null as "do not name a network".
+   */
+  network: Network | null;
 };
 
 export class CourierError extends Error {
@@ -122,10 +147,15 @@ export function buildClaimUrl(
   linkKey?: string,
   from?: string,
 ): string {
+  // SITE_ORIGIN, not a second spelling of the host. The apex and www are
+  // different origins, and a redirect between them DROPS THE URL FRAGMENT in
+  // some clients — the fragment carries half the decryption key, so a link
+  // built on the host that redirects arrives unopenable. One constant,
+  // src/lib/site.ts, decides which host that is.
   const origin =
     typeof window !== "undefined" && window.location
       ? window.location.origin
-      : "https://courier.cash";
+      : SITE_ORIGIN;
   const base = `${origin}/claim/${balanceId}`;
   if (!linkKey) return base;
   const frag = new URLSearchParams({ k: linkKey });
@@ -178,6 +208,7 @@ export async function createClaim({
   const sender = getSenderLabel();
 
   const created = await call<{
+    network?: Network;
     balanceId: string;
     linkKey: string;
     passphrase: string;
@@ -211,6 +242,8 @@ export async function createClaim({
     claimUrl,
     passphrase: created.passphrase,
     txHash: created.txHash,
+    // Same guard as the status path: the two known words or nothing.
+    network: asNetwork(created.network),
   };
 }
 
@@ -268,6 +301,8 @@ export async function getClaimStatus({
       amount: 0,
       expiresAt: new Date(0).toISOString(),
       senderLabel: from ?? "",
+      // Never asked the server, so nothing is known about the network either.
+      network: null,
     };
   }
 
@@ -275,6 +310,7 @@ export async function getClaimStatus({
     state: ClaimState;
     amount: string;
     expiresAt: string | null;
+    network?: Network;
   }>(`/api/claims/${encodeURIComponent(balanceId)}`);
 
   if (status.state === "claimed" || status.state === "reclaimed") {
@@ -292,7 +328,15 @@ export async function getClaimStatus({
       recall(balanceId)?.expiresAt ??
       new Date(0).toISOString(),
     senderLabel: from ?? recall(balanceId)?.senderLabel ?? "",
+    network: asNetwork(status.network),
   };
+}
+
+/** The two words the server is allowed to answer with, and nothing else: an
+ *  unrecognised value is no better than no answer, and pretending it is one of
+ *  the two would put the pretence on a screen. */
+function asNetwork(value: unknown): Network | null {
+  return value === "public" || value === "testnet" ? value : null;
 }
 
 // ── the sender's own notebook (this browser only) ──────────────────────────
@@ -330,7 +374,11 @@ type Record_ = {
 
 const STORE_KEY = "courier.claims.v2";
 const SENDER_KEY = "courier.sender.v1";
-const DEFAULT_SENDER = "Fahad";
+/** Whatever the sender has not typed a name into, a stranger's claim page
+ *  still has to say who sent it. A neutral word, not a person's name: the
+ *  default used to ship one developer's name as the "from" on every link made
+ *  in a browser that had never set one. */
+const DEFAULT_SENDER = "Someone";
 
 // localStorage throws outright in some private-browsing modes, so every
 // access is wrapped and an in-memory copy is authoritative for the tab.

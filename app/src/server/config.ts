@@ -38,14 +38,51 @@ export class ConfigError extends Error {
   }
 }
 
-export const HORIZON_URL = () =>
-  str("STELLAR_HORIZON_URL", "https://horizon-testnet.stellar.org").replace(
-    /\/$/,
-    "",
+/**
+ * Which network, as one word: `public` or `testnet`.
+ *
+ * This is the only place the network is chosen, and everything else is derived
+ * from it, because the alternative is a class of bug that cannot be allowed
+ * near real money. When the passphrase and the Horizon URL were independent
+ * settings, changing one and forgetting the other gave you a build that signs
+ * envelopes valid on mainnet and submits them to a testnet operator — a
+ * correctly signed, replayable mainnet transaction handed to a stranger.
+ * Deriving both from one word means that state cannot be configured.
+ *
+ * Defaults to testnet. Mainnet is opt-in, in writing.
+ */
+export type StellarNetwork = "public" | "testnet";
+
+export const NETWORK = (): StellarNetwork => {
+  const raw = str("STELLAR_NETWORK", "testnet").trim().toLowerCase();
+  if (raw === "public" || raw === "mainnet" || raw === "pubnet") return "public";
+  if (raw === "testnet" || raw === "test") return "testnet";
+  throw new ConfigError(
+    `STELLAR_NETWORK must be "public" or "testnet", not ${JSON.stringify(raw)}.`,
   );
+};
+
+export const IS_MAINNET = () => NETWORK() === "public";
 
 export const NETWORK_PASSPHRASE = () =>
-  str("STELLAR_NETWORK_PASSPHRASE", Networks.TESTNET);
+  IS_MAINNET() ? Networks.PUBLIC : Networks.TESTNET;
+
+/** Horizon for the chosen network. Overridable, because SDF's public instance
+ *  carries no production guarantee: it keeps one year of history and its rate
+ *  limit is operator-controlled and unpublished. Point this at your own. */
+export const HORIZON_URL = () => {
+  const fallback = IS_MAINNET()
+    ? "https://horizon.stellar.org"
+    : "https://horizon-testnet.stellar.org";
+  const url = str("STELLAR_HORIZON_URL", fallback).replace(/\/$/, "");
+  if (IS_MAINNET() && url.startsWith("http://")) {
+    throw new ConfigError(
+      "Refusing a plaintext http:// Horizon on mainnet: signed envelopes that " +
+        "spend real funds would travel unencrypted. Use https://.",
+    );
+  }
+  return url;
+};
 
 /** Max fee authorised per operation, in stroops. The ledger charges the
  *  network minimum (100) unless there is surge pricing. */
@@ -113,36 +150,53 @@ export function senderKeypair(): Keypair {
   return Keypair.fromSecret(str("STELLAR_SENDER_SECRET"));
 }
 
-/** Largest single claim the public /api/claims endpoint will create, in XLM.
- *  This endpoint spends real float with no authentication, so it is capped. */
-export const MAX_SEND_XLM = () => num("COURIER_MAX_SEND_XLM", 100);
+/**
+ * Largest single claim /api/claims will create, in XLM.
+ *
+ * READ THIS BEFORE RAISING IT. The endpoint is unauthenticated, and a claim
+ * link is protected by a four-word passphrase: 512 words, nine bits each,
+ * thirty-six bits in total. The link half is the scrypt *salt*, not password
+ * material, so its 256 bits do not add to the guessed quantity — anyone
+ * holding a forwarded link faces a 2^36 search, and scrypt at 64 MiB per guess
+ * puts that at roughly a thousand GPU-hours. Call it several hundred dollars
+ * to crack one leaked link.
+ *
+ * That is acceptable only while a link is worth conspicuously less than the
+ * attack. At five XLM it is not close. At five hundred it is a business model
+ * for somebody else. If you want to raise this cap, widen the passphrase in
+ * derive.ts first (eight words is seventy-two bits and ends the argument);
+ * these two numbers move together or not at all.
+ */
+export const MAX_SEND_XLM = () => num("COURIER_MAX_SEND_XLM", IS_MAINNET() ? 5 : 100);
 
-/** Refuse to create new claims once the sender's spendable XLM drops here.
- *  The hard backstop under the faucet's rate limits. */
+/** Refuse to create new claims once the sender's spendable XLM drops here, so
+ *  the relayer always keeps enough to redeem what is already outstanding. */
 export const MIN_SENDER_FLOAT_XLM = () => num("COURIER_MIN_FLOAT_XLM", 25);
 
-// ── faucet ─────────────────────────────────────────────────────────────────
-
-export const FAUCET_AMOUNT_XLM = () => num("FAUCET_AMOUNT_XLM", 3);
-export const FAUCET_EXPIRES_HOURS = () => num("FAUCET_EXPIRES_HOURS", 24);
+/**
+ * Total XLM /api/claims may put into new claims in a rolling 24 hours.
+ *
+ * The per-IP limit is a speed bump — it lives in a per-instance Map, resets on
+ * every cold start, and any home IPv6 connection has 2^64 addresses to spend.
+ * This cap is different: it is measured by summing the sender account's own
+ * `create_claimable_balance` operations on the ledger, which no caller can
+ * forge, reset or scale out of. See `spentTodayXLM` in server/stellar.ts.
+ *
+ * It is denominated in XLM rather than in requests, because what needs
+ * bounding is the money, not the traffic.
+ */
+export const DAILY_BUDGET_XLM = () =>
+  num("COURIER_DAILY_BUDGET_XLM", IS_MAINNET() ? 50 : 10_000);
 
 /**
- * Per-IP, and deliberately not 1 or 2.
+ * Shared secret for the scheduled sweep at /api/cron/sweep.
  *
- * The faucet's whole purpose is a QR code on a slide, and a room full of
- * people at a demo day shares one NAT address. A tight per-IP cap would hand
- * out two claims and then tell the rest of the audience to come back tomorrow,
- * which is the opposite of the demo. The global cap and the float floor are
- * what actually bound the burn; this one is here to stop a single scripted
- * loop, not to ration a venue.
+ * Empty by default, and an empty secret refuses every request rather than
+ * allowing every request: a sweep moves money, and the usual "no secret
+ * configured means open" default would hand a stranger the trigger.
  */
-export const FAUCET_PER_IP_PER_DAY = () => num("FAUCET_PER_IP_PER_DAY", 10);
-export const FAUCET_GLOBAL_PER_DAY = () => num("FAUCET_GLOBAL_PER_DAY", 200);
+export const CRON_SECRET = () => str("CRON_SECRET", "");
 
-/** Per-IP cap on the ordinary send endpoint, which also spends float. */
+/** Per-IP cap on the send endpoint. A speed bump above the budget, not a gate:
+ *  see the note on DAILY_BUDGET_XLM for why it cannot be the real limit. */
 export const SEND_PER_IP_PER_HOUR = () => num("COURIER_SEND_PER_IP_PER_HOUR", 10);
-
-/** True when we are talking to a test network, which is the only configuration
- *  this build is meant for. Used to label the UI honestly. */
-export const IS_TESTNET = () =>
-  NETWORK_PASSPHRASE() !== Networks.PUBLIC;

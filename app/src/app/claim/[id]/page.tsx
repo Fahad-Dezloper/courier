@@ -107,9 +107,9 @@ export default function ClaimPage() {
     <div className="shell shell-centred">
       {/* The real mark, not the envelope glyph that used to stand in for it,
           and centred: this page is one card and a name above it. The network
-          badge has gone from here because the line under the amount already
-          says which network this is, and saying it twice on a page with four
-          lines on it is a quarter of the page. */}
+          badge has gone from here because the line under the amount carries
+          the network when there is one to name, and saying it twice on a page
+          with four lines on it is a quarter of the page. */}
       <header className="topbar topbar-centred">
         <Image
           className="mark mark-light"
@@ -145,8 +145,17 @@ export default function ClaimPage() {
           <div className="amount-huge num" style={{ margin: "10px 0 2px" }}>
             {money(screen.status.amount)}
           </div>
+          {/* The network comes off the claim, not out of this file. Only the
+              word "testnet" is conditional on knowing it: if the server says
+              testnet, say so plainly, and on anything else say nothing about
+              which network it is. That is the safe direction for an unknown.
+              The reverse default is the bug this replaced, where a mainnet
+              recipient was told their real money was testnet money and had
+              every reason to bin the link. */}
           <p className="sub" style={{ marginTop: 0 }}>
-            Stellar testnet XLM, yours to keep
+            {screen.status.network === "testnet"
+              ? "Stellar testnet XLM, yours to keep"
+              : "XLM on Stellar, yours to keep"}
           </p>
 
           <div style={{ marginTop: 24 }}>
@@ -221,7 +230,7 @@ export default function ClaimPage() {
           <p className="linkpair">
             <a
               className="link-dotted"
-              href={explorerTx(screen.result.txHash)}
+              href={explorerTx(screen.result.txHash, screen.status.network)}
               target="_blank"
               rel="noreferrer noopener"
             >
@@ -232,7 +241,10 @@ export default function ClaimPage() {
             </span>
             <a
               className="link-dotted"
-              href={explorerAccount(screen.result.recipientPublicKey)}
+              href={explorerAccount(
+                screen.result.recipientPublicKey,
+                screen.status.network,
+              )}
               target="_blank"
               rel="noreferrer noopener"
             >
