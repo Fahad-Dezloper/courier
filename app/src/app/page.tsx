@@ -9,10 +9,8 @@ import {
   useState,
 } from "react";
 import Image from "next/image";
-import PitchModal, { PITCH_HREF, hasSeenPitch } from "@/components/PitchModal";
 import CopyRow from "@/components/CopyRow";
 import Numpad, { applyKey, clean, type PadKey } from "@/components/Numpad";
-import { Arrow } from "@/components/icons";
 import {
   CourierError,
   createClaim,
@@ -48,7 +46,6 @@ export default function SendPage() {
   const [created, setCreated] = useState<CreateClaimResult | null>(null);
   const [createdAmount, setCreatedAmount] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
-  const [pitchRead, setPitchRead] = useState(false);
   const toastTimer = useRef<number | null>(null);
 
   const say = useCallback((message: string) => {
@@ -59,9 +56,6 @@ export default function SendPage() {
 
   useEffect(() => {
     setSender(getSenderLabel());
-    // A returning visitor has already had the modal, so the standing
-    // link to the pitch is the only thing left pointing at it.
-    if (hasSeenPitch()) setPitchRead(true);
   }, []);
 
   const numeric = useMemo(() => Number.parseFloat(amount), [amount]);
@@ -137,8 +131,6 @@ export default function SendPage() {
     if (created) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // the pitch sheet is up: the keyboard belongs to it
-      if (document.querySelector(".scrim")) return;
 
       const tag = (e.target as HTMLElement | null)?.tagName;
       const inField = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
@@ -176,8 +168,6 @@ export default function SendPage() {
 
   return (
     <>
-      <PitchModal onDismiss={() => setPitchRead(true)} />
-
       <div className="shell">
         {/* ── the mark, top centre ─────────────────────────── */}
         <header className="brandbar">
@@ -420,9 +410,10 @@ export default function SendPage() {
 
               {error ? <p className="field-error">{error}</p> : null}
 
+              {/* The gap above this button is a class rather than an inline
+                  style so the short-screen tiers can close it. */}
               <button
-                className="btn btn-primary"
-                style={{ marginTop: 18 }}
+                className="btn btn-primary send-go"
                 disabled={tab !== "link" || !valid || sending}
                 onClick={onSend}
               >
@@ -438,15 +429,6 @@ export default function SendPage() {
             </>
           )}
         </section>
-
-        {/* ── the pitch, standing link under the box ───────── */}
-        <div className={`pitchlink${pitchRead ? " pitchlink-hot" : ""}`}>
-          {/* TODO: PITCH_HREF should point at the hosted deck. */}
-          <a href={PITCH_HREF}>
-            {pitchRead ? "Read the Courier pitch" : "The Courier pitch"}
-            <Arrow size={14} />
-          </a>
-        </div>
       </div>
 
       {toast ? (

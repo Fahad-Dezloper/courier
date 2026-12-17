@@ -1,0 +1,173 @@
+---
+title: "API reference"
+description: "The four endpoints the browser calls, plus the scheduled sweep."
+---
+
+Every route runs on the Node runtime, is `force-dynamic`, and answers `cache-control:
+no-store`. Every response funnels through one helper, so no handler can return a Horizon
+stack trace, a secret key, or a 500 with an HTML body.
+
+Errors are always JSON and always shaped the same way:
+
+```json
+{ "error": "rate_limited", "message": "That is a lot of links. Try again in 12 minutes." }
+```
+
+The `message` is written to be shown to a person as it is. The `error` is what you branch
+on.
+
+---
+
+## Create a claim
+
+<ParamField path="POST /api/claims" type="endpoint" />
+
+Spends float and has **no authentication**. The caps in
+[Self-hosting](/self-host#what-bounds-the-money) are what stands in its place.
+
+<ParamField body="amount" type="number" required>
+  XLM. Must be above zero and at or below `COURIER_MAX_SEND_XLM`.
+</ParamField>
+
+<ParamField body="expiresInHours" type="number" required>
+  Between 15 seconds (`1/240`) and 30 days. The floor is seconds rather than hours on
+  purpose: the reclaim path is only testable end to end if a link can be made to expire
+  while someone is watching. The UI offers 24 hours, 3 days and 7 days.
+</ParamField>
+
+<ResponseField name="network" type="'public' | 'testnet'">
+  Which network this claim is on, so the sender's screen can label it without a second
+  round trip.
+</ResponseField>
+<ResponseField name="balanceId" type="string">The claimable balance id.</ResponseField>
+<ResponseField name="linkKey" type="string">
+  Half of the recipient key, base64url. Belongs in the URL **fragment** so it never
+  reaches a server log.
+</ResponseField>
+<ResponseField name="passphrase" type="string">
+  The other half: four words. Deliver it separately from the link.
+</ResponseField>
+<ResponseField name="txHash" type="string">The create transaction.</ResponseField>
+<ResponseField name="expiresAt" type="string">ISO 8601.</ResponseField>
+<ResponseField name="amount" type="string">Decimal string, as the ledger stores it.</ResponseField>
+<ResponseField name="recipientPublicKey" type="string">The key the money is addressed to.</ResponseField>
+
+```bash
+curl -X POST https://www.courier.cash/api/claims \
+  -H 'content-type: application/json' \
+  -d '{"amount":5,"expiresInHours":72}'
+```
+
+Codes: `bad_request`, `amount_too_large`, `rate_limited`, `insufficient_funds`,
+`submit_unconfirmed`, `server_misconfigured`.
+
+---
+
+## Read a claim
+
+<ParamField path="GET /api/claims/{balanceId}" type="endpoint" />
+
+Public and safe to poll. Reveals no key material.
+
+<ResponseField name="state" type="'pending' | 'claimed' | 'reclaimed' | 'missing'">
+  `pending` — the entry is still on the ledger. `claimed` — gone, and the claiming
+  operation's source was not the sender. `reclaimed` — gone, and it was. `missing` — gone,
+  and no claim operation can be found for it.
+</ResponseField>
+<ResponseField name="network" type="'public' | 'testnet'" />
+<ResponseField name="amount" type="string">`"0"` once the entry is gone.</ResponseField>
+<ResponseField name="expiresAt" type="string | null">Read from the sender claimant's predicate.</ResponseField>
+<ResponseField name="claimTxHash" type="string">Present when resolved.</ResponseField>
+<ResponseField name="claimedBy" type="string">Present when resolved.</ResponseField>
+
+<Note>
+  The last three states lean on Horizon's history retention. On a pruned node a resolved
+  claim degrades to `missing`, which the UI renders as "this link does not lead
+  anywhere" — wrong in a way that is at least not a lie about money.
+</Note>
+
+---
+
+## Claim it
+
+<ParamField path="POST /api/claims/{balanceId}/claim" type="endpoint" />
+
+<ParamField body="linkKey" type="string" required>
+  The half from the URL fragment.
+</ParamField>
+<ParamField body="passphrase" type="string" required>
+  The four words. Normalised before derivation, so case and spacing are forgiving.
+</ParamField>
+
+Capped at 30 attempts per address per hour. A wrong passphrase derives a valid but wrong
+key, which is rejected against the on-chain claimant list before anything is submitted, so
+guessing never costs a fee.
+
+<ResponseField name="recipientSecret" type="string">
+  The new account's own key, handed to the person who just proved they own it. Not a new
+  disclosure: it is a pure function of the two halves they posted a moment ago. Never
+  stored, here or in the browser.
+</ResponseField>
+<ResponseField name="recipientPublicKey" type="string" />
+<ResponseField name="amount" type="string" />
+<ResponseField name="txHash" type="string" />
+<ResponseField name="operations" type="number">How many operations the claim transaction carried.</ResponseField>
+<ResponseField name="accountCreated" type="boolean">False if the recipient account already existed.</ResponseField>
+
+Codes: `not_found`, `bad_passphrase`, `rate_limited`, `already_claimed`,
+`already_reclaimed`, `submit_unconfirmed`.
+
+`GET` on the same path is the same read as `/api/claims/{id}`, kept so that a probe of
+this URL in a browser address bar says something useful instead of 405.
+
+---
+
+## Return it to the sender
+
+<ParamField path="POST /api/claims/{balanceId}/reclaim" type="endpoint" />
+
+No body. Fails with `not_expired_yet` until the deadline passes, because the predicate on
+the sender's claimant is enforced by the ledger, not by this handler.
+
+<ResponseField name="txHash" type="string" />
+
+---
+
+## The scheduled sweep
+
+<ParamField path="GET /api/cron/sweep" type="endpoint" />
+
+```
+authorization: Bearer <CRON_SECRET>
+```
+
+Reclaims every expired claim. Answers **404** to a wrong token, a missing header, or an
+unconfigured secret, so a stranger cannot confirm the route exists. Comparison is
+constant-time.
+
+<ResponseField name="swept" type="number" />
+<ResponseField name="failed" type="number" />
+<ResponseField name="balances" type="string[]">The balance ids reclaimed.</ResponseField>
+
+It runs serially, one failure does not end the sweep, and it skips any balance whose
+expiry it cannot parse — a sweeper that guesses is a sweeper that takes a recipient's
+money.
+
+---
+
+## Error codes
+
+| Code | HTTP | Means |
+| --- | --- | --- |
+| `bad_request` | 400 | The body did not make sense. |
+| `amount_too_large` | 400 | Above `COURIER_MAX_SEND_XLM`. |
+| `bad_passphrase` | 400 / 403 | 400 if none was sent, 403 if it derives the wrong key. |
+| `not_found` | 404 | No such balance, or a link missing its fragment. |
+| `already_claimed` | 409 | Someone opened it first. |
+| `already_reclaimed` | 409 | It went back to the sender. |
+| `not_expired_yet` | 409 | A reclaim before the deadline. |
+| `rate_limited` | 429 / 503 | 429 for the per-address cap; 503 for the daily budget, or for no free account to source the transaction in time. |
+| `insufficient_funds` | 503 | The float floor would be breached. |
+| `server_misconfigured` | 503 | A missing or contradictory environment variable. Nothing was charged. |
+| `submit_unconfirmed` | 504 | The only code that does not claim nothing was moved, because it does not know. Resolve it by hash on the ledger. |
+| `network` | 400 / 500 / 502 / 503 | Horizon said something unexpected, or nothing at all. |

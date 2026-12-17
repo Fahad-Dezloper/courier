@@ -4,18 +4,13 @@ import { SITE_ORIGIN } from "@/lib/site";
 /**
  * Served at /sitemap.xml.
  *
- * Three public surfaces and no more: the product, the and the deck.
- * Claim pages are per-recipient and excluded in robots.ts.
+ * One public surface and no more: the product itself. The documentation lives
+ * in the repository and is indexed where it is served from, not from here, and
+ * claim pages are per-recipient and excluded in robots.ts.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
   return [
     { url: `${SITE_ORIGIN}/`, lastModified: now, changeFrequency: "weekly", priority: 1 },
-    {
-      url: `${SITE_ORIGIN}/pitch.html`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.6,
-    },
   ];
 }

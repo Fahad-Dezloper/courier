@@ -12,8 +12,9 @@ import { body, fail, ok } from "@/server/respond";
  * recipient key all stay on this side of the network: the browser posts an
  * amount and gets back two strings it is responsible for delivering.
  *
- * It spends real float and has no authentication, so it is capped the same way
- * the faucet is. For a product with accounts, this is where they would go.
+ * It spends real float and has no authentication, so three caps stand in place
+ * of one: a per-address speed bump, a daily budget measured off the ledger, and
+ * the float floor. For a product with accounts, this is where they would go.
  */
 
 export const runtime = "nodejs";

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Courier",
+  "description": "Send money as a link. Whoever opens it needs no wallet, no app and no account.",
+  "colors": {
+    "primary": "#157a3c",
+    "light": "#3bb268",
+    "dark": "#11612f"
+  },
+  "favicon": "/logo/favicon.png",
+  "logo": {
+    "light": "/logo/courier-mark.png",
+    "dark": "/logo/courier-mark-white.png",
+    "href": "https://www.courier.cash"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Start here",
+            "pages": ["index", "quickstart", "how-it-works"]
+          },
+          {
+            "group": "Run it",
+            "pages": ["self-host", "api-reference"]
+          }
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/Fahad-Dezloper/courier"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Open Courier",
+      "href": "https://www.courier.cash"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/Fahad-Dezloper/courier",
+      "website": "https://www.courier.cash"
+    }
+  }
+}

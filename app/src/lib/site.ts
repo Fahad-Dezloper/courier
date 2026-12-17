@@ -13,6 +13,19 @@ export const SITE_ORIGIN = "https://www.courier.cash";
 
 export const SITE_URL = new URL(SITE_ORIGIN);
 
+/** The source. Public, MIT, and the only place the mechanic is authoritative. */
+export const REPO_URL = "https://github.com/Fahad-Dezloper/courier";
+
+/**
+ * The documentation.
+ *
+ * The pages are Mintlify MDX under `docs/` in the repository, which GitHub
+ * renders today. Once the Mintlify project is connected to this repo it serves
+ * them at its own host, and this becomes `https://docs.courier.cash` — one line,
+ * and the footer follows.
+ */
+export const DOCS_URL = `${REPO_URL}/tree/main/docs`;
+
 /**
  * The title, at the length a result row can actually print. Google gives a
  * title about 580px, which runs out near 60 characters; under about 40 and

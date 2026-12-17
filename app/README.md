@@ -195,7 +195,7 @@ delivered payment costs the relayer roughly 1 XLM that does not come back.
 At a 5 XLM cap and a 1% fee that is 0.05 XLM of revenue against 1 XLM of sunk
 reserve. The unit economics only work at larger amounts, or if recipients
 eventually sweep and close their accounts. This is a product question, not a
-bug, but the deck's "1%" slide does not yet account for it.
+bug, but any percentage fee on a small send has to account for it.
 
 ---
 
@@ -295,10 +295,6 @@ Handled states: waiting, already claimed, expired, returned to sender, link not
 found, link with its fragment eaten in transit, wrong passphrase, rate limited,
 float empty, and backend unreachable.
 
-### `/try` — Faucet
-
-Above.
-
 ---
 
 ## Exercising the states by hand
@@ -314,7 +310,7 @@ the mock. Real equivalents:
 | returned | `curl`-free: `npm run e2e` does it, or send with a 30-second window through `/api/claims` and reclaim after it |
 | link not found | delete a character from the balance id |
 | fragment lost | open a claim URL with everything from the `#` onwards removed |
-| float empty | set `COURIER_MIN_FLOAT_XLM` above the current spendable balance and reload `/try` |
+| float empty | set `COURIER_MIN_FLOAT_XLM` above the current spendable balance and send from `/` |
 
 `POST /api/claims` accepts an `expiresInHours` as short as 15 seconds, on
 purpose: the reclaim path is only testable end to end if a link can be made to

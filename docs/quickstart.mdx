@@ -1,0 +1,93 @@
+---
+title: "Quickstart"
+description: "Send a link, open it as the recipient, and run the whole product on your own machine."
+---
+
+## Send one
+
+<Steps>
+  <Step title="Pick an amount">
+    Open [courier.cash](https://www.courier.cash), type an amount, and choose how long the
+    link stays open: 24 hours, 3 days or 7 days. That window is the deadline after which
+    the money comes back to the sender.
+  </Step>
+  <Step title="Get the link and the passphrase">
+    The send returns two strings: a claim link, and a four-word passphrase. They are
+    **separate halves of one key**, and neither one alone can claim the money. Send them
+    however you like, and preferably not in the same message.
+  </Step>
+  <Step title="They open it">
+    The recipient types the passphrase and presses one button. No app, no seed phrase, no
+    second token to pay a fee with. The screen that follows links to the transaction and
+    to the Stellar account that did not exist a moment earlier.
+  </Step>
+</Steps>
+
+<img src="/images/01-send.png" alt="The send screen" width="260" />
+<img src="/images/02-claim.png" alt="The claim screen" width="260" />
+<img src="/images/03-done.png" alt="The claimed screen" width="260" />
+
+<Note>
+  The link carries its half of the key in the URL **fragment** — everything after the `#`.
+  A fragment is never sent to a server, so it stays out of access logs and out of the
+  referer header. Forward the whole link or it will not open.
+</Note>
+
+## Run it yourself
+
+<Steps>
+  <Step title="Install and mint testnet keys">
+    ```bash
+    git clone https://github.com/Fahad-Dezloper/courier.git
+    cd courier/app
+    npm install
+    npm run setup:testnet
+    ```
+
+    `setup:testnet` creates a relayer and a sender, funds both from friendbot, and writes
+    `.env` for you. It prints public keys only.
+  </Step>
+  <Step title="Start it">
+    ```bash
+    npm run dev
+    ```
+
+    The dev server runs on **port 3300**, not 3000.
+  </Step>
+  <Step title="Prove it against the real ledger">
+    ```bash
+    npm run e2e
+    ```
+
+    This drives the app's own HTTP API and checks every claim against raw Horizon rather
+    than against the API's own answers, printing transaction hashes you can open on
+    stellar.expert. `npm test` is the fast half: Node's own test runner over the
+    submission policy, the account queue, the channel pool and the rate limiter — no
+    network and no keys.
+  </Step>
+</Steps>
+
+### The commands worth knowing
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server on port 3300 |
+| `npm run setup:testnet` | Mints and funds a testnet relayer and sender, writes `.env` |
+| `npm run setup:channels` | Mints eight fee-paying channel accounts (optional, see below) |
+| `npm run float` | What the relayer and sender can actually spend right now |
+| `npm run e2e` | End-to-end proof against the running server and testnet |
+| `npm test` | Unit tests, no network |
+| `npm run sweep` | Reclaims every expired claim through the cron endpoint |
+
+<Tip>
+  Channels are the throughput lever. Stellar accepts one transaction per account per
+  ledger, so eight concurrent sends on one account take eight ledgers. Sourced from eight
+  channel accounts they take **one**: measured at 8 of 8 sends in 6.9 seconds, all in a
+  single ledger. Channels are off by default; `npm run setup:channels` mints a set.
+</Tip>
+
+## Node 22.12 or later
+
+`@stellar/stellar-sdk` 17 requires it, and an older runtime fails at install rather than
+at runtime. `package.json` declares `engines`, so a platform that reads it picks the right
+version.

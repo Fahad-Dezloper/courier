@@ -1,0 +1,157 @@
+---
+title: "Self-hosting"
+description: "Every environment variable, the caps that bound the money, the sweep, and the one word that moves a deployment to mainnet."
+---
+
+Courier is a Next.js app with the Stellar engine on the server side. Deploy it anywhere
+Node 22.12 or later runs. On Vercel, set **Root Directory** to `app` and leave the Next.js
+preset alone.
+
+<Warning>
+  Not one variable on this page may be renamed to start with `NEXT_PUBLIC_`. Next.js
+  inlines any such value into the JavaScript it ships to the browser, and two of these
+  sign transactions. There is no `NEXT_PUBLIC_` variable anywhere in this app, and nothing
+  under `src/lib/` reads `process.env` at all.
+</Warning>
+
+## Keys
+
+<ParamField path="STELLAR_RELAYER_SECRET" type="string" required>
+  Sources and signs every redemption, pays every fee, and sponsors the reserve of every
+  account it opens for a recipient. A hot wallet. On mainnet this wants a KMS or HSM
+  signer and only the float it needs.
+</ParamField>
+
+<ParamField path="STELLAR_SENDER_SECRET" type="string" required>
+  The account the money actually leaves, and where a reclaim returns it. Separate from the
+  relayer so the signer and the float can be separated later without touching the code.
+</ParamField>
+
+<ParamField path="STELLAR_CHANNEL_SECRETS" type="string" default="">
+  Comma-separated, no spaces. Each channel sources envelopes and pays fees so that
+  concurrent sends land in one ledger instead of one each. A channel holds fee money and
+  nothing else — no float, no sponsorship, in no claimant list — so rotate them freely.
+  Empty is supported and is the default.
+</ParamField>
+
+## Network
+
+<ParamField path="STELLAR_NETWORK" type="'testnet' | 'public'" default="testnet">
+  One word chooses the network, and both the passphrase and the default Horizon URL are
+  derived from it. These used to be separate settings, which allowed a build that signs
+  envelopes valid on mainnet and submits them to a testnet operator: a correctly signed,
+  replayable transaction spending real float, handed to a stranger's logs. That state is
+  no longer reachable.
+</ParamField>
+
+<ParamField path="STELLAR_HORIZON_URL" type="string">
+  Defaults to SDF's public instance for the chosen network. Worth overriding in
+  production: SDF's keeps only one year of history, and its rate limit is unpublished and
+  operator-controlled.
+</ParamField>
+
+Before it signs anything, the engine reads Horizon's own root endpoint and refuses to run
+if the network it reports disagrees with `STELLAR_NETWORK`. It fails closed: an unreachable
+Horizon is a refusal, not a shrug.
+
+## Submission
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `STELLAR_FEE_PER_OP` | `1000` | Max fee authorised per operation, in stroops. The ledger charges the 100-stroop minimum unless there is surge pricing. |
+| `STELLAR_FEE_CAP_PER_OP` | `20000` | Ceiling the per-operation fee is doubled towards on `tx_insufficient_fee`. |
+| `STELLAR_HORIZON_TIMEOUT_MS` | `20000` | How long one Horizon request may take. The SDK's own default is 0, which means wait forever, which on a serverless function means burning the whole execution window and dying without a usable error. |
+| `STELLAR_SUBMIT_ATTEMPTS` | `3` | Total submission attempts, including the first. |
+| `STELLAR_SEQUENCE_WAIT_MS` | `30000` | How long a send waits for a free channel, or for its turn on the funded account, before answering "busy". |
+
+## What bounds the money
+
+`POST /api/claims` is unauthenticated: it takes an amount, locks it out of the float, and
+hands the caller back a link. There are no accounts yet, so three caps stand between the
+float and a for-loop — and only two of them are real.
+
+<ParamField path="COURIER_SEND_PER_IP_PER_HOUR" type="number" default="10">
+  **A speed bump.** Counted per IPv6 /64 rather than per address, because one home
+  connection is handed 18 quintillion of those. It still lives in a `Map` in one
+  instance's memory, so it dies on a cold start and multiplies by however many instances
+  the traffic provokes.
+</ParamField>
+
+<ParamField path="COURIER_DAILY_BUDGET_XLM" type="number" default="50 on mainnet, 10000 on testnet">
+  **The cap that holds.** Total XLM that may go into new claims in a rolling 24 hours,
+  computed by summing the sender account's own `create_claimable_balance` operations on
+  chain. It cannot be reset by a cold start, cannot be raised by provoking more instances,
+  and cannot be side-stepped by arriving from a different address. It fails closed: if
+  Horizon cannot be read, the budget reads as fully spent.
+</ParamField>
+
+<ParamField path="COURIER_MIN_FLOAT_XLM" type="number" default="25">
+  Stop creating claims once the sender's spendable XLM falls to this, so the relayer can
+  still afford to redeem what is already outstanding. Checked against the live balance on
+  every call.
+</ParamField>
+
+<ParamField path="COURIER_MAX_SEND_XLM" type="number" default="5 on mainnet, 100 on testnet">
+  Largest single claim. **Read [the split key](/how-it-works#the-split-key) before raising
+  it.** A link is protected by 36 bits of passphrase; widen the passphrase in
+  `src/server/derive.ts` first. These two numbers move together or not at all.
+</ParamField>
+
+## The sweep
+
+<ParamField path="CRON_SECRET" type="string" required>
+  Bearer token for `/api/cron/sweep`. Empty refuses every request rather than allowing
+  every request. Generate one with `openssl rand -hex 32`.
+</ParamField>
+
+`vercel.json` registers one cron on `/api/cron/sweep`, which reclaims every expired claim.
+**It is not optional on mainnet**: the recipient's claimant never expires, so without the
+sweep a leaked link stays spendable indefinitely and the deadline is decorative.
+
+It runs **once a day**, because that is the fastest a Hobby plan allows — and a schedule a
+plan rejects fails the whole deployment at build time, not at run time. On a paid plan,
+raise it.
+
+The endpoint answers **404** to a request with a wrong token, a missing header or no
+configured secret, so a stranger cannot confirm the route exists. The token comparison is
+constant-time. `npm run sweep` calls it with the secret read from `.env`, so it never
+reaches your shell history.
+
+## Going to mainnet
+
+<Steps>
+  <Step title="Mint the keys">
+    ```bash
+    npm run setup:mainnet -- --yes
+    ```
+
+    Writes `.env.mainnet` at mode 0600 and prints **public keys only**. It refuses to
+    overwrite an existing file, and it deliberately cannot fund anything: on mainnet that
+    is real money leaving a wallet you control, and it should be a transaction you sign.
+  </Step>
+  <Step title="Fund them from your own wallet">
+    The script prints suggested amounts. Roughly: the sender needs the float floor plus a
+    day's budget, the relayer needs fees plus about 2.05 XLM for every recipient account
+    it opens, and each channel needs one base reserve plus fees. Every Stellar account
+    needs at least 1 XLM to exist at all.
+  </Step>
+  <Step title="Set the variables in production">
+    `STELLAR_NETWORK=public`, both secrets, `CRON_SECRET`, any channel secrets, and the
+    caps. Mark every secret sensitive, and give Preview its own separate values — a
+    preview deployment with production keys is a production deployment.
+  </Step>
+  <Step title="Redeploy and check">
+    ```bash
+    npm run float
+    ```
+
+    Then send the smallest possible amount to yourself and claim it before announcing
+    anything.
+  </Step>
+</Steps>
+
+<Warning>
+  Courier is not audited. The caps above are what stands between an unauthenticated
+  endpoint and your float; keep the float small, and read `src/server/config.ts` before
+  changing any of them.
+</Warning>

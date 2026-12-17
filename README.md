@@ -5,13 +5,13 @@
 <h3 align="center">Money that reaches people, not addresses.</h3>
 
 <p align="center">
-  <a href="https://www.courier.cash/try"><b>Try it on testnet</b></a> ·
-  <a href="https://www.courier.cash/pitch.html">Read the pitch</a> ·
-  <a href="https://www.courier.cash">courier.cash</a>
+  <a href="https://www.courier.cash"><b>courier.cash</b></a> ·
+  <a href="docs/">Docs</a> ·
+  <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
-  <em>Built on Stellar for the Stellar India Launchpad, Cohort 2 · 15–30 December 2026</em>
+  <em>Open source, built on Stellar. No smart contract, no custody, no account for the recipient.</em>
 </p>
 
 ---
@@ -79,8 +79,8 @@ Signed by the relayer and by the recipient key that the claim link carries.
 
 ### When the network has a bad minute
 
-Stellar accepts one transaction per account per ledger. The pitch is a QR code in front of
-a room, so concurrent requests are the normal case rather than the edge case, and Courier
+Stellar accepts one transaction per account per ledger. A link people share spreads in
+bursts, so concurrent requests are the normal case rather than the edge case, and Courier
 began with one sender and one relayer. Measured on testnet, four simultaneous sends
 produced **one** success and three `tx_bad_seq` failures.
 
@@ -115,13 +115,14 @@ on the funded accounts instead, one per ledger. Both configurations are covered 
 
 ## Try it yourself
 
-[**courier.cash/try**](https://www.courier.cash/try) is a faucet that runs you through the
-real product rather than a demo of it. Landing on it mints a fresh claimable balance out
-of Courier's own testnet float and hands you the link and passphrase a sender would have
-messaged you. It is capped per visitor and per day, with the relayer's spendable balance
-read off the ledger as a backstop that cannot be evaded.
+[**courier.cash**](https://www.courier.cash) is the product, not a demo of it: a send there
+creates a real claimable balance on Stellar and hands you the link and the passphrase to
+pass on. Takes about thirty seconds on a phone.
 
-Takes about thirty seconds on a phone. Real ledger, real mechanism, play money.
+The public endpoints are capped per address and per day, with the sender's spendable
+balance read off the ledger as a floor that cannot be evaded. What bounds the money, and
+why each bound is the number it is, is in
+[`app/README.md`](app/README.md#what-bounds-the-money).
 
 ## Run it locally
 
@@ -144,13 +145,13 @@ list and architecture notes in [`app/README.md`](app/README.md).
 ```
 courier/
   stellar/   Reference transaction engine. Creates, claims and reclaims against testnet.
-  app/       The product. Three screens — send, claim and /try — plus the server-side
+  app/       The product. Two screens — send and claim — plus the server-side
              port of the engine it actually runs on.
+  docs/      Mintlify documentation sources.
   brand/     The mark, the share card and their sources.
 ```
 
-There is deliberately **no landing page**. You arrive directly in the product, with a
-first-run pitch on top of it.
+There is deliberately **no landing page**. You arrive directly in the product.
 
 `app/` does not import `stellar/`: Vercel deploys with Root Directory `app`, so the engine
 is ported into `app/src/server/stellar.ts`. Change the mechanic in both.
@@ -171,10 +172,32 @@ is ported into `app/src/server/stellar.ts`. Change the mechanic in both.
 
 ## Status
 
-Stellar **testnet**, native XLM. Not audited. Not for real money yet.
+Stellar **testnet**, native XLM. Not audited.
 
-Sending to an X handle and cashing out to local currency through SEP-24 anchors are next.
+One environment variable moves it to the public network — `STELLAR_NETWORK=public` — and
+the engine refuses to sign if Horizon's own passphrase disagrees with it. Mainnet needs
+funded keys, so switching it over is a deliberate act by whoever runs the deployment, not
+a default.
+
+Sending to an X handle, cashing out to local currency through SEP-24 anchors, and passing
+a link onward are **not built**. They are named here so nobody has to read the code to
+find that out.
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening one:
+
+```bash
+cd app
+npm run typecheck && npm run lint && npm test
+```
+
+`npm test` needs no network and no keys. `npm run e2e` needs a funded testnet pair —
+`npm run setup:testnet` mints one. Never commit a `.env`, and never put a Stellar secret
+behind a `NEXT_PUBLIC_` name; both are how a relayer gets drained.
+
+Security problems go to the repository's private advisory form, not a public issue.
 
 ## Licence
 
-MIT.
+[MIT](LICENSE). Use it, fork it, run your own.

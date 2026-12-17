@@ -1,0 +1,67 @@
+---
+title: "Courier"
+description: "Send money as a link. Whoever opens it needs no wallet, no app and no account."
+---
+
+Courier turns a payment into a link. You pick an amount, you get a link and a four-word
+passphrase, and you send both to whoever you like, however you like. The person who opens
+it has never used crypto, has no wallet, and does not install one. The money is theirs
+when they open it.
+
+If they never open it, it comes back to you when the window closes.
+
+<CardGroup cols={2}>
+  <Card title="Send one" icon="paper-plane" href="https://www.courier.cash">
+    The live product on Stellar. About thirty seconds on a phone.
+  </Card>
+  <Card title="Read the mechanic" icon="diagram-project" href="/how-it-works">
+    Five operations that have been in the Stellar protocol since 2020.
+  </Card>
+</CardGroup>
+
+## What makes it different
+
+There is **no smart contract**, and Courier never holds the money. The value sits on the
+Stellar ledger as a claimable balance addressed to a key that only the link and the
+passphrase together can reconstruct. The recipient ends up holding a real Stellar account
+whose only signer is the account itself: Courier is not a signer on it and cannot move
+what is in it.
+
+<CardGroup cols={3}>
+  <Card title="No account needed" icon="user-slash">
+    Claimable balances can be addressed to a public key that does not exist on the ledger
+    yet.
+  </Card>
+  <Card title="No gas for the recipient" icon="hand-holding-dollar">
+    Their account is opened with a starting balance of zero and a sponsored reserve, and
+    the fee is paid by the relayer.
+  </Card>
+  <Card title="Nothing is stranded" icon="rotate-left">
+    The sender is a second claimant behind a time condition, so an unopened link returns.
+  </Card>
+</CardGroup>
+
+## What it is not
+
+<Warning>
+  Courier runs on Stellar **testnet** by default and is **not audited**. One environment
+  variable moves a deployment to the public network, and mainnet needs funded keys, so
+  that is a deliberate act by whoever runs it.
+</Warning>
+
+Three things the product does not do, named here so nobody has to read the source to find
+out: sending to a social handle, cashing out to local currency through a SEP-24 anchor,
+and passing a received link onward. The send screen shows a handle tab and marks it
+unbuilt.
+
+## Where things are
+
+| | |
+| --- | --- |
+| [Quickstart](/quickstart) | Send a link, open it, and run the whole thing locally. |
+| [How it works](/how-it-works) | The operations, the split key, expiry and throughput. |
+| [Self-hosting](/self-host) | Every environment variable, the caps, the sweep, mainnet. |
+| [API reference](/api-reference) | The four endpoints the browser actually calls. |
+
+The source is [MIT](https://github.com/Fahad-Dezloper/courier/blob/main/LICENSE) and lives
+at [github.com/Fahad-Dezloper/courier](https://github.com/Fahad-Dezloper/courier).
