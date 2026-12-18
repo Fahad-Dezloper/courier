@@ -8,7 +8,9 @@ passphrase, and you send both to whoever you like, however you like. The person 
 it has never used crypto, has no wallet, and does not install one. The money is theirs
 when they open it.
 
-If they never open it, it comes back to you when the window closes.
+Or you address it to an **X handle** instead, and then only that account can collect it:
+they sign in with X and press one button. Either way, if nobody collects it, it comes back
+to you when the window closes.
 
 <CardGroup cols={2}>
   <Card title="Send one" icon="paper-plane" href="https://www.courier.cash">
@@ -49,10 +51,9 @@ what is in it.
   that is a deliberate act by whoever runs it.
 </Warning>
 
-Three things the product does not do, named here so nobody has to read the source to find
-out: sending to a social handle, cashing out to local currency through a SEP-24 anchor,
-and passing a received link onward. The send screen shows a handle tab and marks it
-unbuilt.
+Two things the product does not do, named here so nobody has to read the source to find
+out: cashing out to local currency through a SEP-24 anchor, and passing a received link
+onward.
 
 ## Where things are
 
@@ -60,8 +61,9 @@ unbuilt.
 | --- | --- |
 | [Quickstart](/quickstart) | Send a link, open it, and run the whole thing locally. |
 | [How it works](/how-it-works) | The operations, the split key, expiry and throughput. |
+| [Sending to an X handle](/send-to-x) | Addressing money to @someone, and how the handle is proved. |
 | [Self-hosting](/self-host) | Every environment variable, the caps, the sweep, mainnet. |
-| [API reference](/api-reference) | The four endpoints the browser actually calls. |
+| [API reference](/api-reference) | The endpoints the browser actually calls. |
 
 The source is [MIT](https://github.com/Fahad-Dezloper/courier/blob/main/LICENSE) and lives
 at [github.com/Fahad-Dezloper/courier](https://github.com/Fahad-Dezloper/courier).

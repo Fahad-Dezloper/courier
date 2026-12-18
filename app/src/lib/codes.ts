@@ -33,4 +33,17 @@ export type CourierErrorCode =
    * that fails. The UI must not offer to retry on it — the money may already
    * have moved — which is why it is a code of its own rather than `network`.
    */
-  | "submit_unconfirmed";
+  | "submit_unconfirmed"
+  // added with sending to an X handle
+  /** X was asked who this browser is and did not say. Nothing moved. */
+  | "x_sign_in_failed"
+  /** Signed in, but as somebody else: this money is addressed to another
+   *  handle. Deliberately distinct from `bad_passphrase` — one is a typo, this
+   *  one means the right answer is to sign in as the person it is for. */
+  | "wrong_handle"
+  /** Signing in with X is not set up on this deployment. A configuration
+   *  answer, not a refusal of the caller. */
+  | "x_not_configured"
+  /** Below the floor a handle send has to clear to open an account the
+   *  recipient alone holds. See MIN_HANDLE_SEND_XLM in server/config.ts. */
+  | "amount_too_small";

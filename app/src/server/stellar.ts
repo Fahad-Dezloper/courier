@@ -6,6 +6,7 @@ import {
   Config,
   Horizon,
   Keypair,
+  Memo,
   Operation,
   Transaction,
   TransactionBuilder,
@@ -607,10 +608,20 @@ export async function createClaim({
   amountXlm,
   expiresInHours,
   recipientPublicKey,
+  memo,
 }: {
   amountXlm: number | string;
   expiresInHours: number;
   recipientPublicKey: string;
+  /**
+   * A text memo on the creating transaction, 28 bytes at most.
+   *
+   * Used by handle sends to label a claim `x|alice`, so the claim screen can
+   * say whose money it is. It is a label and not a credential: what authorises
+   * a claim is holding a key that appears in the balance's claimant list, and
+   * no memo can put one there.
+   */
+  memo?: string;
 }): Promise<CreatedClaim> {
   await assertNetwork();
   const value = formatAmount(amountXlm);
@@ -682,7 +693,7 @@ export async function createClaim({
     sourceKey: sender.publicKey(),
     account,
     prepare: (source, feePerOp) => {
-      const tx = new TransactionBuilder(source, {
+      const builder = new TransactionBuilder(source, {
         fee: feePerOp,
         networkPassphrase: NETWORK_PASSPHRASE(),
       })
@@ -696,8 +707,11 @@ export async function createClaim({
             source: sender.publicKey(),
           }),
         )
-        .setTimeout(TX_TIMEOUT_SECONDS)
-        .build();
+        .setTimeout(TX_TIMEOUT_SECONDS);
+
+      if (memo) builder.addMemo(Memo.text(memo));
+
+      const tx = builder.build();
       tx.sign(sender);
       return tx;
     },
@@ -881,6 +895,296 @@ export async function claimFunds({
     feeChargedStroops: res.feeChargedStroops,
     accountCreated: !existing,
   };
+}
+
+// ── 2b. claim to an account the recipient alone holds ──────────────────────
+
+export type ClaimedToOwn = {
+  /** The account the money ended up in. Created by this transaction. */
+  ownPublicKey: string;
+  /** Its key, generated for this claim, handed back once, never stored. */
+  ownSecret: string;
+  amount: string;
+  /** The transaction that delivered the money. */
+  txHash: string;
+  /**
+   * The follow-up transaction that closed the per-handle account, or null if
+   * it could not be closed this time. Either way the recipient has been paid:
+   * see closeHandleAccount.
+   */
+  closeTxHash: string | null;
+  operations: string[];
+  feeChargedStroops: string;
+};
+
+/**
+ * Redeem a claim addressed to a derived key, and do not leave the money there.
+ *
+ * This is the handle path, and it exists because of one property of derived
+ * keys: a send to @alice is addressed to a key computed from her handle, so
+ * every send to @alice is addressed to the *same* key. Money left sitting in
+ * that account would belong to whoever holds the handle — today's owner, and
+ * equally whoever owns it next year. So the account is used as a courier and
+ * emptied in the same transaction that opens it:
+ *
+ *   1. BeginSponsoringFutureReserves(derived)       source: relayer
+ *   2. CreateAccount(derived, 0)                    source: relayer
+ *   3. EndSponsoringFutureReserves()                source: derived
+ *   4. ClaimClaimableBalance(balanceId)             source: derived
+ *   5. BeginSponsoringFutureReserves(own)           source: relayer
+ *   6. CreateAccount(own, <the whole amount>)       source: derived
+ *   7. EndSponsoringFutureReserves()                source: own
+ *
+ * Operations 1-3 are skipped when the derived account already exists, which is
+ * what a retry or a second claim to the same handle hits.
+ *
+ * The account itself is then closed by `closeHandleAccount` in a second
+ * transaction — the ledger will not merge an account created in the same
+ * ledger — into the recipient's new account. That sends anything an earlier
+ * interrupted claim left behind to the person collecting (it is theirs: the
+ * same handle), and returns the reserve to the relayer, which is the sponsor.
+ * So the permanent cost of a delivered handle claim is the same one account
+ * reserve as a delivered link claim, plus a second fee.
+ *
+ * The recipient's account is sponsored exactly as in the link path, so the
+ * full amount stays spendable rather than a reserve being taken out of it.
+ *
+ * Three signatures: the relayer for the envelope and its own operations, the
+ * derived key for the claim and the hand-over, and the new account for its own
+ * end-of-sponsorship. None of them is the recipient's to keep except the last,
+ * which is returned to them and kept nowhere.
+ */
+export async function claimToOwnAccount({
+  derived,
+  balanceId,
+}: {
+  derived: Keypair;
+  balanceId: string;
+}): Promise<ClaimedToOwn> {
+  await assertNetwork();
+  const relayer = relayerKeypair();
+  const srv = server();
+
+  const own = Keypair.random();
+
+  const [balanceRead, relayerRead, derivedRead] = await Promise.allSettled([
+    loadBalance(balanceId),
+    srv.loadAccount(relayer.publicKey()),
+    srv.loadAccount(derived.publicKey()),
+  ]);
+
+  if (balanceRead.status === "rejected") throw balanceRead.reason;
+  const balance = balanceRead.value;
+
+  // The authorisation, and the only one there is: is the key derived from the
+  // handle this caller proved they own actually a claimant on this balance?
+  // A memo saying `x|alice` does not appear anywhere in this decision.
+  const claimant = (balance.claimants ?? []).find(
+    (c) => c.destination === derived.publicKey(),
+  );
+  if (!claimant) {
+    throw new ApiError(
+      "wrong_handle",
+      "This money is addressed to a different X account.",
+      403,
+    );
+  }
+
+  if (relayerRead.status === "rejected") {
+    const status = (relayerRead.reason as { response?: { status?: number } })?.response
+      ?.status;
+    if (status === 404) {
+      throw new ApiError(
+        "server_misconfigured",
+        "The Courier relayer account does not exist on this network.",
+        503,
+        `relayer ${relayer.publicKey()} missing on ${HORIZON_URL()}`,
+      );
+    }
+    throw translate(relayerRead.reason, "claimToOwnAccount: loadAccount(relayer)");
+  }
+  const account = relayerRead.value;
+
+  // Two account reserves are locked at once here — the derived account and the
+  // recipient's — and only one of them comes back. The floor is checked
+  // against both, because a transaction that runs out halfway is one that
+  // leaves the money in the courier account.
+  const relayerFloat = floatOf(account);
+  if (relayerFloat.spendableXlm < 2 * CLAIM_LOCK_XLM + 0.01) {
+    throw new ApiError(
+      "insufficient_funds",
+      "Courier cannot open an account for you right now. The money is still waiting.",
+      503,
+      `relayer spendable ${relayerFloat.spendableXlm} < ${2 * CLAIM_LOCK_XLM}`,
+    );
+  }
+
+  const derivedExists = derivedRead.status === "fulfilled";
+  const amount = formatAmount(balance.amount);
+
+  const operations: string[] = [];
+  if (!derivedExists) {
+    operations.push(
+      "beginSponsoringFutureReserves (src: relayer, for: derived)",
+      "createAccount derived startingBalance=0 (src: relayer)",
+      "endSponsoringFutureReserves (src: derived)",
+    );
+  }
+  operations.push(
+    "claimClaimableBalance (src: derived)",
+    "beginSponsoringFutureReserves (src: relayer, for: recipient)",
+    `createAccount recipient startingBalance=${amount} (src: derived)`,
+    "endSponsoringFutureReserves (src: recipient)",
+  );
+
+  const res = await send({
+    context: "claimToOwnAccount",
+    sourceKey: relayer.publicKey(),
+    account,
+    prepare: (source, feePerOp) => {
+      const builder = new TransactionBuilder(source, {
+        fee: feePerOp,
+        networkPassphrase: NETWORK_PASSPHRASE(),
+      });
+
+      if (!derivedExists) {
+        builder.addOperation(
+          Operation.beginSponsoringFutureReserves({
+            sponsoredId: derived.publicKey(),
+            source: relayer.publicKey(),
+          }),
+        );
+        builder.addOperation(
+          Operation.createAccount({
+            destination: derived.publicKey(),
+            startingBalance: "0",
+            source: relayer.publicKey(),
+          }),
+        );
+        builder.addOperation(
+          Operation.endSponsoringFutureReserves({ source: derived.publicKey() }),
+        );
+      }
+
+      builder.addOperation(
+        Operation.claimClaimableBalance({
+          balanceId,
+          source: derived.publicKey(),
+        }),
+      );
+
+      // The hand-over. The recipient's account is sponsored by the relayer and
+      // funded by the derived one, so the whole claimed amount arrives
+      // spendable and nothing is held back as their reserve.
+      builder.addOperation(
+        Operation.beginSponsoringFutureReserves({
+          sponsoredId: own.publicKey(),
+          source: relayer.publicKey(),
+        }),
+      );
+      builder.addOperation(
+        Operation.createAccount({
+          destination: own.publicKey(),
+          startingBalance: amount,
+          source: derived.publicKey(),
+        }),
+      );
+      builder.addOperation(
+        Operation.endSponsoringFutureReserves({ source: own.publicKey() }),
+      );
+
+      const tx = builder.setTimeout(TX_TIMEOUT_SECONDS).build();
+      tx.sign(relayer, derived, own);
+      return tx;
+    },
+  });
+
+  // The money has arrived. What is left is tidying, and it is deliberately
+  // after the fact: see closeHandleAccount for why it cannot ride along.
+  const closed = await closeHandleAccount(derived, own.publicKey());
+  if (closed) operations.push("accountMerge recipient (src: derived, second tx)");
+
+  return {
+    ownPublicKey: own.publicKey(),
+    ownSecret: own.secret(),
+    amount: balance.amount,
+    txHash: res.hash,
+    closeTxHash: closed,
+    operations,
+    feeChargedStroops: res.feeChargedStroops,
+  };
+}
+
+/**
+ * Close the per-handle account into the account that just collected.
+ *
+ * This is a second transaction on purpose, and the reason is a ledger rule
+ * rather than a preference: `accountMerge` is refused with
+ * `op_seq_num_too_far` when the account being merged was created in the same
+ * ledger, because a new account's sequence number starts at the current
+ * ledger's own starting number. The eight-operation version of this — create,
+ * claim, hand over, merge, all in one — was built and submitted, and testnet
+ * rejected exactly that last operation with the other seven succeeding. One
+ * ledger later the same merge is accepted.
+ *
+ * So the delivery is one transaction and the tidying is another, which also
+ * makes the failure modes the right way round: the recipient's money is on the
+ * ledger before anything is tidied, and a merge that does not go through costs
+ * the relayer one locked reserve rather than costing the recipient their
+ * money. Nothing is thrown from here for the same reason — by the time it
+ * runs, the claim has already succeeded.
+ *
+ * The destination is the recipient's own new account rather than the relayer,
+ * so a balance left by an earlier interrupted claim to this handle goes to the
+ * person collecting rather than to the operator. The reserve does not follow
+ * the balance: it goes back to whoever sponsored it, which is the relayer.
+ */
+async function closeHandleAccount(
+  derived: Keypair,
+  destination: string,
+): Promise<string | null> {
+  const relayer = relayerKeypair();
+  try {
+    const res = await send({
+      context: "closeHandleAccount",
+      sourceKey: relayer.publicKey(),
+      prepare: (source, feePerOp) => {
+        const tx = new TransactionBuilder(source, {
+          fee: feePerOp,
+          networkPassphrase: NETWORK_PASSPHRASE(),
+        })
+          .addOperation(
+            Operation.accountMerge({
+              destination,
+              source: derived.publicKey(),
+            }),
+          )
+          .setTimeout(TX_TIMEOUT_SECONDS)
+          .build();
+
+        // Only the merged account's signature is needed here, and an extra one
+        // is not merely redundant: the ledger refuses the whole transaction
+        // with `tx_bad_auth_extra` for a signature no operation asked for.
+        // Every other transaction in this file signs with the relayer because
+        // the relayer sources an operation in it; this one does not, so the
+        // relayer signs only when it is the envelope's own source — that is,
+        // when no channel account is standing in for it.
+        tx.sign(derived);
+        if (source.accountId() === relayer.publicKey()) tx.sign(relayer);
+        return tx;
+      },
+    });
+    return res.hash;
+  } catch (e) {
+    // Left open. It holds nothing: the claimed amount went straight into the
+    // recipient's account in the transaction before this one. The daily sweep
+    // is where a leftover gets another go.
+    console.log(
+      "[courier]",
+      `closeHandleAccount: left open, ${(e as Error)?.message ?? e}`,
+    );
+    return null;
+  }
 }
 
 // ── 3. reclaim ─────────────────────────────────────────────────────────────
@@ -1112,6 +1416,9 @@ type BalanceOperation = {
   transaction_hash: string;
   amount?: string;
   asset?: string;
+  /** Present because the operations query asks Horizon to join the
+   *  transactions in; it is where a handle send's `x|alice` label lives. */
+  transaction?: { memo?: string; memo_type?: string };
 };
 
 /**
@@ -1188,7 +1495,12 @@ async function readHistory(balanceId: string): Promise<{
   claim: BalanceOperation | null;
   created: BalanceOperation | null;
 }> {
-  const url = `${HORIZON_URL()}/claimable_balances/${balanceId}/operations?order=desc&limit=20`;
+  // `join=transactions` embeds each operation's transaction, which is the one
+  // cheap way to read the memo a handle send was labelled with. One request
+  // either way.
+  const url =
+    `${HORIZON_URL()}/claimable_balances/${balanceId}/operations` +
+    `?order=desc&limit=20&join=transactions`;
   try {
     // The one Horizon call this module makes with `fetch` rather than through
     // the SDK, so it needs its own bound: `Config.setTimeout` does not reach
@@ -1213,6 +1525,79 @@ async function readHistory(balanceId: string): Promise<{
 
 async function findClaimOperation(balanceId: string): Promise<BalanceOperation | null> {
   return (await readHistory(balanceId)).claim;
+}
+
+/**
+ * The text memo the creating transaction carried, if it carried one.
+ *
+ * Used to print "this is for @alice" on a claim screen. Advisory only: see the
+ * note on `claimToOwnAccount` for why a memo cannot authorise anything. Any
+ * failure to read it degrades to null and the screen falls back to the generic
+ * one, which is the right direction to fail in.
+ */
+export async function memoOf(balanceId: string): Promise<string | null> {
+  if (!/^[0-9a-f]{72}$/i.test(balanceId)) return null;
+  const { created } = await readHistory(balanceId);
+  const tx = created?.transaction;
+  if (!tx || tx.memo_type !== "text") return null;
+  return typeof tx.memo === "string" ? tx.memo : null;
+}
+
+export type WaitingBalance = {
+  balanceId: string;
+  amount: string;
+  expiresAt: string | null;
+};
+
+/**
+ * Everything still outstanding that is addressed to one key.
+ *
+ * This is the inbox, and it is the reason a handle's key is derived from the
+ * handle alone rather than from a per-send nonce: Horizon can be asked for
+ * every claimable balance naming a given claimant, so "what is waiting for
+ * @alice" is one query against the ledger instead of a table someone has to
+ * keep in step with it.
+ *
+ * Capped at one page. A recipient with more than twenty claims waiting can
+ * collect twenty, and the rest are still there afterwards.
+ */
+export async function listForClaimant(
+  claimantPublicKey: string,
+  limit = 20,
+): Promise<WaitingBalance[]> {
+  let sender: string | null = null;
+  try {
+    sender = senderKeypair().publicKey();
+  } catch {
+    /* the deadline is unreadable without knowing which claimant is ours */
+  }
+
+  const url =
+    `${HORIZON_URL()}/claimable_balances` +
+    `?claimant=${encodeURIComponent(claimantPublicKey)}&limit=${Math.min(limit, 50)}&order=desc`;
+
+  let body: {
+    _embedded?: { records?: (BalanceLike & { id?: string })[] };
+  };
+  try {
+    const r = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(HORIZON_TIMEOUT_MS()),
+    });
+    if (!r.ok) throw new Error(`horizon ${r.status}`);
+    body = await r.json();
+  } catch (err) {
+    throw translate(err, "listForClaimant");
+  }
+
+  const records = body?._embedded?.records ?? [];
+  return records
+    .filter((b) => typeof b.id === "string")
+    .map((b) => ({
+      balanceId: b.id as string,
+      amount: b.amount,
+      expiresAt: expiryOf(b, sender),
+    }));
 }
 
 // ── the sweeper ────────────────────────────────────────────────────────────

@@ -1,0 +1,137 @@
+---
+title: "Sending to an X handle"
+description: "Address money to @someone, let them prove the handle with X, and collect it. No database, no link to lose."
+---
+
+A link is a bearer token: whoever has it can open it. Sometimes that is exactly right, and
+sometimes you want the opposite — money that only one named person can collect, sent to
+somebody whose wallet address you do not have and whose phone number you do not know.
+
+Courier's second path addresses a claim to an **X handle**. The recipient signs in with X,
+Courier sees the handle X vouched for, and the money opens an account that is theirs
+alone. Anybody else who opens the link sees the amount and a sign-in button that will not
+help them.
+
+## What the sender does
+
+<Steps>
+  <Step title="Pick the handle and the amount">
+    On the send screen, choose the **X** tab, type the handle (with or without the `@`; a
+    pasted `x.com/alice` works too), and send. There is no passphrase on this path and no
+    second half to keep safe.
+  </Step>
+  <Step title="Post it at them">
+    The screen that follows has a **Post it to @handle** button, which opens X's own
+    composer with the message and link already in it. Courier never posts as you: it is a
+    link to the composer, and you press send.
+  </Step>
+  <Step title="Or say nothing at all">
+    The link is a convenience, not the delivery. Anything addressed to a handle also shows
+    up in that handle's [inbox](https://www.courier.cash/x) once they sign in, so
+    "I sent you something on Courier" is enough.
+  </Step>
+</Steps>
+
+## What the recipient does
+
+They open the link — or just the inbox — press **Sign in with X**, and press **Collect**.
+X asks them to authorise Courier; Courier asks X for nothing but their handle and user id.
+It cannot post, cannot follow, cannot read their messages, and is never given a password.
+
+<Note>
+  X does not return an email address through this flow, and Courier does not ask for one.
+  The handle is the whole identity here, which is also the only thing the sender typed.
+</Note>
+
+## How the binding works
+
+There is no database behind this, and nothing to breach. The key that can claim is
+**derived from the handle**:
+
+```
+seed   = HKDF-SHA256(ikm: COURIER_X_KEY_SECRET, salt: "courier/x-handle/v1", info: "x:alice")
+claimer = Ed25519 keypair from that seed
+```
+
+So addressing money to `@alice` means creating an ordinary claimable balance whose
+claimant is that derived key, exactly as the link path creates one whose claimant is the
+key the link and passphrase reconstruct. The creating transaction carries a text memo,
+`x|alice`, so a claim page can tell a stranger who it is for.
+
+<Warning>
+  The memo is a **label, not a credential**. Authorisation is "derive the key from the
+  handle X just confirmed, and find that key in the balance's claimant list". No memo can
+  make a key a claimant, so editing one changes nothing.
+</Warning>
+
+Because the derivation is per handle rather than per send, the inbox is a single question
+to the ledger — `GET /claimable_balances?claimant=<derived key>` — and the ledger is the
+index.
+
+## Why the money never sits in that account
+
+Every send to `@alice` is addressed to the same derived key. Money left sitting in that
+account would belong to whoever holds the handle, which is today's owner and equally
+whoever owns it next year. So the account is used as a courier and emptied in the
+transaction that opens it:
+
+```
+1. BeginSponsoringFutureReserves(derived)       source: relayer
+2. CreateAccount(derived, 0)                    source: relayer
+3. EndSponsoringFutureReserves()                source: derived
+4. ClaimClaimableBalance(balanceId)             source: derived
+5. BeginSponsoringFutureReserves(recipient)     source: relayer
+6. CreateAccount(recipient, <whole amount>)     source: derived
+7. EndSponsoringFutureReserves()                source: recipient
+```
+
+A second transaction then merges the derived account into the recipient's, which returns
+its reserve to the relayer. That is a separate transaction because the ledger refuses
+`AccountMerge` on an account created in the same ledger — the eight-operation version was
+built and submitted, and testnet rejected exactly that last operation with the other seven
+succeeding.
+
+The recipient's reserve is sponsored, so the whole amount stays spendable. The permanent
+cost to the operator is the same single account reserve as a delivered link claim, plus
+one extra fee.
+
+## What the operator can and cannot do
+
+<Warning>
+  Whoever holds `COURIER_X_KEY_SECRET` can derive any handle's key, and so can collect
+  anything **still outstanding**. That is the same trust the link path already places in
+  `STELLAR_RELAYER_SECRET`, and it is bounded the same way: by the expiry on every claim
+  and by the daily sweep that returns expired ones to their senders.
+</Warning>
+
+Once collected, the money is in an account whose key was generated for that collection,
+returned to the recipient once and stored nowhere. Courier is not a signer on it.
+
+## Limits worth knowing
+
+| | |
+| --- | --- |
+| Minimum send | `COURIER_MIN_HANDLE_SEND_XLM`, 1.5 XLM by default. Collecting opens a new Stellar account, which cannot exist below the network's minimum balance. |
+| Collections per handle | `COURIER_CLAIM_PER_X_USER_PER_HOUR`, 20 by default. Counted per X account rather than per address, because the account is what X vouched for. |
+| How long a sign-in lasts | `COURIER_SESSION_TTL_MS`, fifteen minutes. It is the window in which a borrowed browser could collect, and signing in again is one tap. |
+| Handle rules | X's own: 1–15 characters, letters, digits and underscore. Case is ignored, so `@Alice` and `alice` derive one key. |
+
+## Switching it on
+
+The feature switches itself off when `X_CLIENT_ID` and `X_CLIENT_SECRET` are empty: the
+handle tab stops sending and says so. To turn it on, run
+
+```bash
+npm run setup:x https://your-origin.example
+```
+
+which prints what to register at [developer.x.com](https://developer.x.com) — a
+confidential OAuth 2.0 client, callback `/api/x/callback`, scopes `users.read tweet.read`
+— and generates the two secrets Courier needs. [Self-hosting](/self-host) lists every
+variable.
+
+<Note>
+  Each sign-in costs one read of X's `/2/users/me`, which is billed per request on current
+  X API pricing. A session is cached for fifteen minutes, so somebody collecting four
+  claims signs in once.
+</Note>

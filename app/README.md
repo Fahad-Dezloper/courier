@@ -23,6 +23,8 @@ npm run dev             # http://localhost:3300
 | `npm run setup:testnet`| mints and funds a testnet relayer + sender, writes `.env`  |
 | `npm run float`        | what the relayer and sender can actually spend             |
 | `npm run e2e`          | end-to-end proof against the running server and testnet    |
+| `npm run e2e:x`        | the same proof for the X handle path                       |
+| `npm run setup:x`      | what to register at X, and the two secrets the flow needs  |
 | `npm run build`        | production build (see below before running it)             |
 | `npm run typecheck`    | `tsc --noEmit`                                             |
 | `npm run lint`         | eslint                                                     |
@@ -59,13 +61,19 @@ src/lib/courier.ts          The ONLY module the screens import. A browser
                             client for the routes below. Knows no Stellar.
 src/lib/codes.ts            The error vocabulary, shared with the server.
 
-src/app/api/claims/              POST   create a claim
+src/app/api/claims/              POST   create a claim, by link or by X handle
 src/app/api/claims/[id]/         GET    status, read off the ledger
-src/app/api/claims/[id]/claim/   POST   redeem
+src/app/api/claims/[id]/claim/   POST   redeem with the link half + passphrase
+src/app/api/claims/[id]/claim-x/ POST   redeem as the X handle this browser proved
 src/app/api/claims/[id]/reclaim/ POST   sender takes it back
+src/app/api/x/login|callback/    GET    sign in with X (OAuth 2.0 + PKCE)
+src/app/api/x/me/                GET    who this browser is on X; POST signs out
+src/app/api/x/inbox/             GET    what is waiting for that handle
 
 src/server/stellar.ts       The transaction engine
 src/server/derive.ts        The split key: link half + passphrase half -> keypair
+src/server/xhandle.ts       Handle -> memo, and handle -> the key that can claim
+src/server/xauth.ts         The X handshake and the signed session cookie
 src/server/wordlist.ts      512 words, so four words are 36 bits
 src/server/ratelimit.ts     Per-IP and global caps
 src/server/config.ts        Every environment variable, read server-side only
@@ -242,6 +250,14 @@ transactions and hold the float, and in the browser they are simply gone.
 | `STELLAR_HORIZON_TIMEOUT_MS` | no | Default 20000. The SDK's own default is wait-forever. |
 | `STELLAR_SUBMIT_ATTEMPTS` | no | Default 3. |
 | `STELLAR_SEQUENCE_WAIT_MS` | no | How long a send queues for a turn before answering busy. Default 30000. |
+| `X_CLIENT_ID` | for the X flow | From the app registered at developer.x.com, as a confidential OAuth 2.0 client. Empty switches the handle tab off. |
+| `X_CLIENT_SECRET` | for the X flow — **secret** | Its secret. |
+| `COURIER_ORIGIN` | for the X flow | Where Courier is reached, e.g. `https://www.courier.cash`. Builds the OAuth callback URL and decides whether the session cookie is `Secure`. Never derived from the Host header. |
+| `COURIER_X_KEY_SECRET` | for the X flow — **secret** | The root of every handle key: `seed = HKDF(this, "x:<handle>")`. As sensitive as the relayer secret, and changing it strands outstanding handle claims until the sweep. `openssl rand -hex 32`. |
+| `COURIER_SESSION_SECRET` | for the X flow — **secret** | Signs the cookie that says a browser proved a handle. Empty makes the server refuse sessions rather than accept forged ones. `openssl rand -hex 32`. |
+| `COURIER_SESSION_TTL_MS` | no | How long a proved handle is remembered. Default 900000 (15 minutes). |
+| `COURIER_CLAIM_PER_X_USER_PER_HOUR` | no | Collections per X account per hour. Default 20. |
+| `COURIER_MIN_HANDLE_SEND_XLM` | no | Floor on a handle send, because collecting opens an account. Default 1.5. |
 
 Everything marked **secret** is the secret surface of this app. Mark each one
 sensitive in Vercel, and give Production and Preview separate values, or a
@@ -284,6 +300,18 @@ passphrase**. Amounts are **XLM**, not dollars: the engine settles in native
 XLM on testnet, and a screen that says `$25` while the ledger records 25 XLM is
 a lie in the one place this product cannot afford one.
 
+A second tab addresses the money to an **X handle** instead. No passphrase is
+produced on that path and no link half exists: the claim is addressed to a key
+derived from the handle, and the screen that follows offers X's own composer
+with the message already in it. The tab says so and stops sending where the
+deployment has no X app configured.
+
+### `/x` — The handle's inbox
+
+Sign in with X and everything addressed to that handle is listed, read straight
+off the ledger. It is the one page nobody can be sent a link to: somebody said
+"I sent it on X", and this is where it is.
+
 ### `/claim/[id]` — Claim
 
 The important screen. Who sent it, how much, one field, one button. No wallet,
@@ -294,6 +322,13 @@ moment earlier.
 Handled states: waiting, already claimed, expired, returned to sender, link not
 found, link with its fragment eaten in transit, wrong passphrase, rate limited,
 float empty, and backend unreachable.
+
+A claim addressed to a handle shows the same amount and sender, and instead of
+the passphrase field one button: sign in with X, then collect. Its own states:
+not signed in, signed in as somebody else, sign-in expired mid-page, sign-in
+cancelled at X, and X not configured here. It has no fragment to lose, so the
+"link not found" shortcut is made after the server answers rather than before —
+making it first told every handle recipient their money did not exist.
 
 ---
 

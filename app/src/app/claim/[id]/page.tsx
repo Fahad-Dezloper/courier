@@ -10,7 +10,10 @@ import { Alert, Check } from "@/components/icons";
 import {
   CourierError,
   claimFunds,
+  claimWithX,
   getClaimStatus,
+  xLoginUrl,
+  xMe,
   type ClaimFundsResult,
   type GetClaimStatusResult,
 } from "@/lib/courier";
@@ -30,6 +33,14 @@ function who(label: string): string {
   return label.trim() || "Someone";
 }
 
+/** What `?x=…` on the way back from X means, in a sentence. `ok` says nothing:
+ *  the proof of a successful sign-in is the handle appearing on the button. */
+const X_NOTE: Record<string, string> = {
+  failed: "X did not confirm that sign-in. Nothing was moved — try again.",
+  cancelled: "You left X without finishing. The money is still here.",
+  unavailable: "Signing in with X is not switched on for this deployment.",
+};
+
 export default function ClaimPage() {
   const params = useParams<{ id: string }>();
   const balanceId = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -38,6 +49,11 @@ export default function ClaimPage() {
   const [passphrase, setPassphrase] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The handle this browser has proved on X, if any. Undefined while the
+   *  question is still out, so the screen can wait rather than flash a
+   *  "sign in" button at somebody who already has. */
+  const [xUser, setXUser] = useState<string | null | undefined>(undefined);
+  const [xNote, setXNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!balanceId) return;
@@ -63,6 +79,71 @@ export default function ClaimPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  /* Coming back from X. The result rides in the query string because the trip
+     is a redirect and there is nowhere else to put it; it is read once and
+     then wiped out of the URL, so a refresh does not replay a stale failure. */
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const outcome = params.get("x");
+    if (!outcome) return;
+    setXNote(X_NOTE[outcome] ?? null);
+    params.delete("x");
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + (query ? `?${query}` : "") + window.location.hash,
+    );
+  }, []);
+
+  /* Who this browser is on X. Asked only when the claim is addressed to a
+     handle: a link claim has no use for it, and a question nobody needs
+     answered is a request nobody should pay for. */
+  useEffect(() => {
+    if (screen.kind !== "offer" || !screen.status.handle) return;
+    let live = true;
+    void xMe().then((me) => {
+      if (live) setXUser(me.username);
+    });
+    return () => {
+      live = false;
+    };
+  }, [screen]);
+
+  const onCollectWithX = useCallback(async () => {
+    if (screen.kind !== "offer" || claiming) return;
+    setClaiming(true);
+    setProblem(null);
+    setXNote(null);
+    try {
+      const result = await claimWithX(balanceId);
+      setScreen({ kind: "done", status: screen.status, result });
+    } catch (e) {
+      const code = e instanceof CourierError ? e.code : "network";
+      if (code === "wrong_handle") {
+        setProblem("This money is addressed to a different X account.");
+      } else if (code === "x_sign_in_failed") {
+        // The fifteen-minute session ran out while the page sat open.
+        setXUser(null);
+        setProblem("That sign-in has expired. Sign in with X again.");
+      } else if (code === "already_claimed") {
+        setScreen({ kind: "taken", status: screen.status });
+      } else if (code === "already_reclaimed") {
+        setScreen({ kind: "returned", status: screen.status });
+      } else if (code === "not_found") {
+        setScreen({ kind: "missing" });
+      } else {
+        setProblem(
+          e instanceof CourierError && e.message && e.message !== e.code
+            ? e.message
+            : "We could not finish that just now. Nothing was taken. Please try again.",
+        );
+      }
+    } finally {
+      setClaiming(false);
+    }
+  }, [screen, claiming, balanceId]);
 
   async function onClaim() {
     if (screen.kind !== "offer" || claiming) return;
@@ -158,6 +239,78 @@ export default function ClaimPage() {
               : "XLM on Stellar, yours to keep"}
           </p>
 
+          {screen.status.handle ? (
+            /* ── addressed to an X handle ──────────────────────────────
+               No passphrase, because there is none: the key is derived from
+               the handle itself and only exists once X has said who this
+               browser is. The button below is the whole authorisation. */
+            <div style={{ marginTop: 20 }}>
+              <p className="sub" style={{ marginTop: 0 }}>
+                for @{screen.status.handle}
+              </p>
+
+              {xNote ? (
+                <p className="hint center" style={{ marginTop: 10 }} role="status">
+                  {xNote}
+                </p>
+              ) : null}
+
+              {xUser === undefined ? (
+                <button className="btn btn-go" style={{ marginTop: 16 }} disabled>
+                  <span className="spinner" />
+                  Checking
+                </button>
+              ) : xUser === null ? (
+                <a
+                  className="btn btn-go"
+                  style={{ marginTop: 16 }}
+                  href={xLoginUrl(`/claim/${balanceId}`)}
+                >
+                  Sign in with X to collect
+                </a>
+              ) : xUser === screen.status.handle ? (
+                <button
+                  className="btn btn-go"
+                  style={{ marginTop: 16 }}
+                  onClick={onCollectWithX}
+                  disabled={claiming}
+                >
+                  {claiming ? (
+                    <>
+                      <span className="spinner" />
+                      Collecting
+                    </>
+                  ) : (
+                    <>Collect {money(screen.status.amount)}</>
+                  )}
+                </button>
+              ) : (
+                /* Signed in, but as somebody else. Not a failure and not an
+                   error: the right next step is one tap away, and saying so
+                   beats a red sentence about a mismatch. */
+                <>
+                  <p className="hint center" style={{ marginTop: 12 }}>
+                    You are signed in as @{xUser}. This one is for @
+                    {screen.status.handle}.
+                  </p>
+                  <a
+                    className="btn"
+                    style={{ marginTop: 12 }}
+                    href={xLoginUrl(`/claim/${balanceId}`)}
+                  >
+                    Sign in as @{screen.status.handle}
+                  </a>
+                </>
+              )}
+
+              {problem ? (
+                <p className="field-error center" role="alert">
+                  {problem}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+          <>
           <div style={{ marginTop: 24 }}>
             <label className="label label-centred" htmlFor="pass">
               Passphrase
@@ -201,6 +354,8 @@ export default function ClaimPage() {
               <>Collect {money(screen.status.amount)}</>
             )}
           </button>
+          </>
+          )}
 
           {/* Was a date in a sentence, which tells you nothing you can feel.
               A clock that is visibly running does, and it turns amber under
@@ -272,9 +427,16 @@ export default function ClaimPage() {
             />
           </div>
 
+          {/* Where the key came from, which is not the same sentence on both
+              paths. A link claim's key is computed from the two halves the
+              recipient holds, so Courier never had it. A handle claim's key
+              was generated for this collection and handed over once — saying
+              "computed from this link and your passphrase" there would name
+              two things that do not exist on this path. */}
           <p className="hint" style={{ marginTop: 12 }}>
-            Courier does not store it. It is computed from this link and your
-            passphrase.
+            {screen.status.handle
+              ? "Courier made this key for you, handed it over once and kept no copy. Save it now."
+              : "Courier does not store it. It is computed from this link and your passphrase."}
           </p>
         </section>
       ) : null}

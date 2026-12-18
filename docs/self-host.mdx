@@ -97,6 +97,57 @@ float and a for-loop — and only two of them are real.
   `src/server/derive.ts` first. These two numbers move together or not at all.
 </ParamField>
 
+## Sending to an X handle
+
+Empty values for the two X variables switch the feature off: the handle tab stops sending
+and says so. [Sending to an X handle](/send-to-x) explains the mechanism;
+`npm run setup:x` prints what to register and generates the secrets.
+
+<ParamField path="X_CLIENT_ID" type="string" default="">
+  From the app you register at developer.x.com. Register it as a **confidential** OAuth
+  2.0 client, with callback `<origin>/api/x/callback` and scopes `users.read tweet.read`.
+</ParamField>
+
+<ParamField path="X_CLIENT_SECRET" type="string" default="">
+  Its secret. Never `NEXT_PUBLIC_`, and never read from a client component.
+</ParamField>
+
+<ParamField path="COURIER_ORIGIN" type="string" default="http://localhost:3300">
+  Where Courier is reached. Used to build the OAuth callback URL and to decide whether the
+  session cookie is marked `Secure`. Deliberately **not** derived from the `Host` header,
+  because a request can claim any host and this value decides where X sends the
+  authorisation code.
+</ParamField>
+
+<ParamField path="COURIER_X_KEY_SECRET" type="string" default="">
+  The root of every handle key: `seed = HKDF(this, "x:<handle>")`. Guard it exactly like
+  `STELLAR_RELAYER_SECRET` — with it and a handle, anything addressed to that handle and
+  not yet collected can be collected. Changing it strands every outstanding handle claim
+  until the sweep returns it to its sender, so set it once. `openssl rand -hex 32`.
+</ParamField>
+
+<ParamField path="COURIER_SESSION_SECRET" type="string" default="">
+  Signs the cookie that says a browser proved a handle. Empty does not mean "no
+  signature": the server refuses to mint or read a session at all, because a blank key
+  would otherwise make every forged cookie valid. Rotating it signs everybody out and
+  costs nothing else. `openssl rand -hex 32`.
+</ParamField>
+
+<ParamField path="COURIER_SESSION_TTL_MS" type="number" default="900000">
+  How long a proved handle is remembered. Fifteen minutes: it is the window in which a
+  borrowed browser can collect, and signing in again is one tap.
+</ParamField>
+
+<ParamField path="COURIER_CLAIM_PER_X_USER_PER_HOUR" type="number" default="20">
+  Collections one X account may make per hour. Counted per account rather than per
+  address, because the account is the thing X vouched for.
+</ParamField>
+
+<ParamField path="COURIER_MIN_HANDLE_SEND_XLM" type="number" default="1.5">
+  The floor on a handle send. Collecting opens a brand-new Stellar account, which cannot
+  exist below the network's minimum balance, so a smaller send could never be collected.
+</ParamField>
+
 ## The sweep
 
 <ParamField path="CRON_SECRET" type="string" required>

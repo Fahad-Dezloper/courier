@@ -200,3 +200,72 @@ export const CRON_SECRET = () => str("CRON_SECRET", "");
 /** Per-IP cap on the send endpoint. A speed bump above the budget, not a gate:
  *  see the note on DAILY_BUDGET_XLM for why it cannot be the real limit. */
 export const SEND_PER_IP_PER_HOUR = () => num("COURIER_SEND_PER_IP_PER_HOUR", 10);
+
+// ── sending to an X handle ─────────────────────────────────────────────────
+
+/**
+ * Where this deployment answers, as an absolute origin.
+ *
+ * It exists for one reason: the OAuth redirect URI has to be a string the
+ * authorisation server was told about in advance, and it has to be *this*
+ * string, byte for byte. Deriving it from the incoming request's Host header
+ * would let a stranger's proxy name the redirect, which is how an
+ * authorisation code ends up delivered somewhere it should not be.
+ */
+export const ORIGIN = () =>
+  str("COURIER_ORIGIN", IS_MAINNET() ? "https://www.courier.cash" : "http://localhost:3300");
+
+/** The X OAuth 2.0 app. A confidential client: id and secret both. */
+export const X_CLIENT_ID = () => str("X_CLIENT_ID", "");
+export const X_CLIENT_SECRET = () => str("X_CLIENT_SECRET", "");
+
+/** True when the deployment can actually run the X flow. The send screen asks
+ *  this before it offers the handle tab, so an unconfigured build says "not
+ *  switched on" rather than failing at the redirect. */
+export const X_CONFIGURED = () => X_CLIENT_ID() !== "" && X_CLIENT_SECRET() !== "";
+
+/** Where X sends the browser back. Registered in the X developer console as
+ *  the app's one callback URL; it must match this exactly. */
+export const X_CALLBACK_URL = () => `${ORIGIN()}/api/x/callback`;
+
+/**
+ * The root secret that every handle's claim key is derived from.
+ *
+ * This is the hinge of the whole X flow and deserves to be read slowly. A
+ * claim addressed to @alice is addressed to a Stellar key derived from this
+ * secret and the handle, so whoever holds this secret can derive the key for
+ * every handle and claim anything outstanding. It is exactly as sensitive as
+ * STELLAR_RELAYER_SECRET, and rotating it strands every unclaimed handle send
+ * until the sweep returns it to the sender.
+ *
+ * 32 bytes of hex. `npm run setup:x` generates one.
+ */
+export const X_KEY_SECRET = () => str("COURIER_X_KEY_SECRET", "");
+
+/**
+ * Signs the short-lived cookie that says "this browser proved it is @alice".
+ *
+ * Separate from X_KEY_SECRET on purpose: this one only has to survive long
+ * enough to sign a fifteen-minute session, and rotating it logs everyone out
+ * rather than stranding money.
+ */
+export const SESSION_SECRET = () => str("COURIER_SESSION_SECRET", "");
+
+/** How long a proven X identity is good for. Short: it is only ever used to
+ *  authorise a claim that happens in the same minute as the sign-in. */
+export const SESSION_TTL_MS = () => num("COURIER_SESSION_TTL_MS", 15 * 60_000);
+
+/** Claims a single X identity may collect per hour. */
+export const CLAIM_PER_X_USER_PER_HOUR = () =>
+  num("COURIER_CLAIM_PER_X_USER_PER_HOUR", 20);
+
+/**
+ * The floor on a handle send, in XLM.
+ *
+ * Not a policy number: arithmetic. A handle claim does not leave the money in
+ * the Courier-derived account — it opens an account the recipient alone holds
+ * and merges the derived one away. A new Stellar account cannot exist below
+ * the minimum balance (two base reserves, 1 XLM at today's), so a send worth
+ * less than that cannot be delivered into an account of the recipient's own.
+ */
+export const MIN_HANDLE_SEND_XLM = () => num("COURIER_MIN_HANDLE_SEND_XLM", 1.5);

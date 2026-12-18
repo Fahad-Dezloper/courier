@@ -2,6 +2,7 @@ import "server-only";
 
 import { deriveRecipientKeypair, makeLinkKey, makePassphrase } from "./derive";
 import { createClaim, type CreatedClaim } from "./stellar";
+import { deriveHandleKeypair, handleMemo } from "./xhandle";
 
 export type IssuedClaim = CreatedClaim & {
   /** Goes in the URL fragment. Never logged, never stored server-side. */
@@ -41,4 +42,39 @@ export async function issueClaim({
   });
 
   return { ...created, linkKey, passphrase };
+}
+
+export type IssuedHandleClaim = CreatedClaim & { handle: string };
+
+/**
+ * Mint one claim addressed to an X handle.
+ *
+ * The difference from `issueClaim` above is the whole feature in three lines:
+ * there is no link half and no passphrase to hand the sender, because the key
+ * is derived from the handle itself (see server/xhandle.ts). Nothing is
+ * returned that could claim the money, and nothing is stored that could
+ * either. @alice proves she is @alice, the same key is derived again, and the
+ * ledger lets her take it.
+ *
+ * The sender gets a URL to post at her and nothing more.
+ */
+export async function issueHandleClaim({
+  handle,
+  amountXlm,
+  expiresInHours,
+}: {
+  handle: string;
+  amountXlm: number;
+  expiresInHours: number;
+}): Promise<IssuedHandleClaim> {
+  const recipient = deriveHandleKeypair(handle);
+
+  const created = await createClaim({
+    amountXlm,
+    expiresInHours,
+    recipientPublicKey: recipient.publicKey(),
+    memo: handleMemo(handle),
+  });
+
+  return { ...created, handle };
 }

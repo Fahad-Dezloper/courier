@@ -12,6 +12,10 @@ import { DOCS_URL, REPO_URL } from "@/lib/site";
 type Link = { label: string; href: string; external?: boolean };
 
 const LINKS: Link[] = [
+  /* The inbox is the one page a person cannot be sent a link to: somebody
+     told them "I sent it on X" and that is all they have. It belongs in the
+     footer of the page they will land on. */
+  { label: "Your inbox", href: "/x" },
   { label: "Docs", href: DOCS_URL, external: true },
   { label: "GitHub", href: REPO_URL, external: true },
 ];

@@ -50,6 +50,13 @@ the size where "install a wallet first" kills the transfer.
 The recipient ends up holding a real Stellar account whose only signer is the account
 itself. Courier is not a signer and cannot move the money.
 
+Or address it to an **X handle** instead of a link. The claim is then addressed to a key
+derived from the handle itself, the recipient proves the handle by signing in with X, and
+only that account can collect it — whoever else has the link. There is no database behind
+it: the derivation is the binding, and the ledger is the inbox. The mechanism, including
+what the operator can and cannot do, is in
+[`docs/send-to-x.mdx`](docs/send-to-x.mdx).
+
 ## Why this is possible on Stellar and awkward everywhere else
 
 | Operation | What it gives us |
@@ -131,12 +138,14 @@ cd app
 npm install
 npm run setup:testnet   # mints and funds a testnet relayer + sender, writes .env
 npm run setup:channels  # optional: eight fee-paying channel accounts
+npm run setup:x         # optional: what to register at X, and the two secrets it needs
 npm run dev             # http://localhost:3300
 ```
 
 `npm run e2e` is the one worth running. It drives the app's own HTTP API and checks every
 claim against raw Horizon rather than against the API's own answers, printing transaction
-hashes you can open on stellar.expert. `npm test` is the fast half: Node's own test runner
+hashes you can open on stellar.expert. `npm run e2e:x` is the same proof for the X handle
+path. `npm test` is the fast half: Node's own test runner
 over the submission policy and the account queue, no network and no keys. Full command
 list and architecture notes in [`app/README.md`](app/README.md).
 
@@ -179,9 +188,10 @@ the engine refuses to sign if Horizon's own passphrase disagrees with it. Mainne
 funded keys, so switching it over is a deliberate act by whoever runs the deployment, not
 a default.
 
-Sending to an X handle, cashing out to local currency through SEP-24 anchors, and passing
-a link onward are **not built**. They are named here so nobody has to read the code to
-find that out.
+Sending to an X handle is built and proven end to end against testnet, and it is live only
+where the deployment has an X app configured — `npm run setup:x` prints what to register.
+Cashing out to local currency through SEP-24 anchors and passing a link onward are **not
+built**. They are named here so nobody has to read the code to find that out.
 
 ## Contributing
 

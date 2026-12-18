@@ -94,6 +94,14 @@ export type GetClaimStatusInput = { balanceId: string };
 
 export type GetClaimStatusResult = {
   state: ClaimState;
+  /**
+   * The X handle this claim is addressed to, when it is addressed to one.
+   *
+   * Read off the creating transaction's memo, which is public ledger data. It
+   * decides which screen the recipient sees and nothing else: collecting means
+   * proving the handle to X, and no memo can make a key a claimant.
+   */
+  handle: string | null;
   amount: number;
   /** ISO 8601. The moment the sender may take the money back. */
   expiresAt: string;
@@ -295,23 +303,35 @@ export async function getClaimStatus({
   // A link whose fragment did not survive the trip cannot be claimed no matter
   // what the ledger says, and "this link does not lead anywhere" is the screen
   // that tells a recipient the truth about it.
-  if (typeof window !== "undefined" && !linkKey) {
-    return {
-      state: "missing",
-      amount: 0,
-      expiresAt: new Date(0).toISOString(),
-      senderLabel: from ?? "",
-      // Never asked the server, so nothing is known about the network either.
-      network: null,
-    };
-  }
-
   const status = await call<{
     state: ClaimState;
     amount: string;
     expiresAt: string | null;
     network?: Network;
+    handle?: string | null;
   }>(`/api/claims/${encodeURIComponent(balanceId)}`);
+
+  const handle = typeof status.handle === "string" ? status.handle : null;
+
+  // A link whose fragment did not survive the trip cannot be claimed no matter
+  // what the ledger says, and "this link does not lead anywhere" is the screen
+  // that tells a recipient the truth about it.
+  //
+  // A claim addressed to an X handle has no fragment to lose — the key is
+  // derived from the handle, not carried in the URL — so the test is "no link
+  // half and no handle either", and it is made after the server has answered
+  // rather than before. Making it first, as this did when every claim was a
+  // link claim, told every X recipient their money did not exist.
+  if (typeof window !== "undefined" && !linkKey && !handle) {
+    return {
+      state: "missing",
+      amount: 0,
+      expiresAt: new Date(0).toISOString(),
+      senderLabel: from ?? "",
+      network: asNetwork(status.network),
+      handle: null,
+    };
+  }
 
   if (status.state === "claimed" || status.state === "reclaimed") {
     settle(balanceId, status.state);
@@ -319,6 +339,7 @@ export async function getClaimStatus({
 
   return {
     state: status.state,
+    handle,
     amount: Number(status.amount ?? 0),
     // A resolved balance is off the ledger, so its deadline is unreadable.
     // The sender's own record has it; a stranger's browser does not, and the
@@ -362,8 +383,13 @@ export type SentLink = {
 type Record_ = {
   balanceId: string;
   amount: number;
+  /** Both empty on a handle send: there is no link half and no passphrase,
+   *  because the recipient's key is derived from the handle they prove. */
   passphrase: string;
   linkKey: string;
+  /** Set on a handle send, so the sender's own history can say who it went to
+   *  rather than showing a link that opens nothing for them. */
+  handle?: string;
   senderLabel: string;
   createdAt: string;
   expiresAt: string;
@@ -483,4 +509,149 @@ export function listSentLinks(): SentLink[] {
 /** The passphrase, for the sender's own list only. */
 export function getStoredPassphrase(balanceId: string): string | undefined {
   return recall(balanceId)?.passphrase;
+}
+
+// ── sending to an X handle ─────────────────────────────────────────────────
+
+export type CreateHandleClaimInput = {
+  amount: number;
+  expiresInHours: number;
+  /** With or without the @, in any case; the server decides what is valid. */
+  handle: string;
+};
+
+export type CreateHandleClaimResult = {
+  balanceId: string;
+  /** Where to send them. No fragment: there is no key half to carry. */
+  claimUrl: string;
+  handle: string;
+  txHash: string;
+  network: Network | null;
+};
+
+/**
+ * Send to an X handle.
+ *
+ * Separate from `createClaim` rather than a flag on it, because the two
+ * results are genuinely different objects: this one has no passphrase and no
+ * link key, and a nullable passphrase threaded through the send screen would
+ * be a lie waiting to be rendered.
+ */
+export async function createHandleClaim({
+  amount,
+  expiresInHours,
+  handle,
+}: CreateHandleClaimInput): Promise<CreateHandleClaimResult> {
+  const sender = getSenderLabel();
+
+  const created = await call<{
+    network?: Network;
+    handle: string;
+    balanceId: string;
+    txHash: string;
+    expiresAt: string;
+    amount: string;
+  }>("/api/claims", {
+    method: "POST",
+    body: { amount, expiresInHours, handle },
+  });
+
+  remember({
+    balanceId: created.balanceId,
+    amount: Number(created.amount),
+    passphrase: "",
+    linkKey: "",
+    handle: created.handle,
+    senderLabel: sender,
+    createdAt: new Date().toISOString(),
+    expiresAt: created.expiresAt,
+    txHash: created.txHash,
+  });
+
+  return {
+    balanceId: created.balanceId,
+    claimUrl: buildClaimUrl(created.balanceId, undefined, sender),
+    handle: created.handle,
+    txHash: created.txHash,
+    network: asNetwork(created.network),
+  };
+}
+
+export type XMe = { configured: boolean; username: string | null };
+
+/** Who this browser has proved it is on X, if anyone. Never throws: a claim
+ *  screen that cannot reach this endpoint should still render the money. */
+export async function xMe(): Promise<XMe> {
+  try {
+    return await call<XMe>("/api/x/me");
+  } catch {
+    return { configured: false, username: null };
+  }
+}
+
+export async function xSignOut(): Promise<void> {
+  try {
+    await call("/api/x/me", { method: "POST" });
+  } catch {
+    /* signing out is best-effort; the cookie expires on its own either way */
+  }
+}
+
+/** Where to send the browser to prove a handle. A full navigation, not fetch:
+ *  the whole point is that X's own screen is what the person sees. */
+export function xLoginUrl(next: string): string {
+  return `/api/x/login?next=${encodeURIComponent(next)}`;
+}
+
+export type XWaiting = {
+  balanceId: string;
+  amount: number;
+  expiresAt: string | null;
+};
+
+/** Everything outstanding for the signed-in handle, read off the ledger. */
+export async function xInbox(): Promise<{
+  username: string;
+  network: Network | null;
+  claims: XWaiting[];
+}> {
+  const res = await call<{
+    username: string;
+    network?: Network;
+    claims: { balanceId: string; amount: string; expiresAt: string | null }[];
+  }>("/api/x/inbox");
+
+  return {
+    username: res.username,
+    network: asNetwork(res.network),
+    claims: res.claims.map((c) => ({
+      balanceId: c.balanceId,
+      amount: Number(c.amount),
+      expiresAt: c.expiresAt,
+    })),
+  };
+}
+
+/**
+ * Collect a claim addressed to the handle this browser has proved.
+ *
+ * No body: what authorises it is the session cookie, which is why there is
+ * nothing here to get wrong or to forward to somebody else.
+ */
+export async function claimWithX(balanceId: string): Promise<ClaimFundsResult> {
+  const result = await call<{
+    recipientPublicKey: string;
+    recipientSecret: string;
+    amount: string;
+    txHash: string;
+  }>(`/api/claims/${encodeURIComponent(balanceId)}/claim-x`, { method: "POST" });
+
+  settle(balanceId, "claimed", result.txHash);
+
+  return {
+    recipientPublicKey: result.recipientPublicKey,
+    recipientSecret: result.recipientSecret,
+    amount: Number(result.amount),
+    txHash: result.txHash,
+  };
 }

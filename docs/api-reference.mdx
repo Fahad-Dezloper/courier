@@ -1,6 +1,6 @@
 ---
 title: "API reference"
-description: "The four endpoints the browser calls, plus the scheduled sweep."
+description: "The endpoints the browser calls, plus the scheduled sweep."
 ---
 
 Every route runs on the Node runtime, is `force-dynamic`, and answers `cache-control:
@@ -35,6 +35,15 @@ Spends float and has **no authentication**. The caps in
   while someone is watching. The UI offers 24 hours, 3 days and 7 days.
 </ParamField>
 
+<ParamField body="handle" type="string">
+  An X handle, with or without the `@`; a pasted `x.com/alice` is accepted too. Sends the
+  money to that handle instead of to a link — see
+  [Sending to an X handle](/send-to-x). The response then carries `handle` and **no**
+  `linkKey` and **no** `passphrase`, because there is no second half on that path.
+  Refused with `x_not_configured` where X sign-in is switched off, and with
+  `amount_too_small` below `COURIER_MIN_HANDLE_SEND_XLM`.
+</ParamField>
+
 <ResponseField name="network" type="'public' | 'testnet'">
   Which network this claim is on, so the sender's screen can label it without a second
   round trip.
@@ -58,8 +67,8 @@ curl -X POST https://www.courier.cash/api/claims \
   -d '{"amount":5,"expiresInHours":72}'
 ```
 
-Codes: `bad_request`, `amount_too_large`, `rate_limited`, `insufficient_funds`,
-`submit_unconfirmed`, `server_misconfigured`.
+Codes: `bad_request`, `amount_too_large`, `amount_too_small`, `x_not_configured`,
+`rate_limited`, `insufficient_funds`, `submit_unconfirmed`, `server_misconfigured`.
 
 ---
 
@@ -79,6 +88,11 @@ Public and safe to poll. Reveals no key material.
 <ResponseField name="expiresAt" type="string | null">Read from the sender claimant's predicate.</ResponseField>
 <ResponseField name="claimTxHash" type="string">Present when resolved.</ResponseField>
 <ResponseField name="claimedBy" type="string">Present when resolved.</ResponseField>
+<ResponseField name="handle" type="string | null">
+  The X handle this claim is addressed to, read off the creating transaction's memo, and
+  only while it is `pending`. It decides which screen the recipient sees and nothing else:
+  collecting means proving the handle to X, and no memo can make a key a claimant.
+</ResponseField>
 
 <Note>
   The last three states lean on Horizon's history retention. On a pruned node a resolved
@@ -122,6 +136,76 @@ this URL in a browser address bar says something useful instead of 405.
 
 ---
 
+## Collect one addressed to an X handle
+
+<ParamField path="POST /api/claims/{balanceId}/claim-x" type="endpoint" />
+
+**No body.** What authorises it is the session cookie X sign-in left behind, which is why
+there is nothing here to get wrong or to forward to somebody else. The handler derives the
+key from the handle in that session and requires it to be a claimant on this balance;
+anything else is `wrong_handle`.
+
+A request announcing a different `Origin` is refused outright, and the cookie is
+`SameSite=Lax`, so a cross-site POST never carries it in the first place. Capped at
+`COURIER_CLAIM_PER_X_USER_PER_HOUR` per X account, and a failed attempt gives its slot
+back.
+
+<ResponseField name="username" type="string">The handle that collected it.</ResponseField>
+<ResponseField name="recipientPublicKey" type="string">
+  An account opened for this collection. Not the derived handle account, which is closed
+  in a follow-up transaction.
+</ResponseField>
+<ResponseField name="recipientSecret" type="string">
+  Its key, generated for this collection, returned once and stored nowhere.
+</ResponseField>
+<ResponseField name="amount" type="string" />
+<ResponseField name="txHash" type="string">The transaction that delivered the money.</ResponseField>
+<ResponseField name="operations" type="number" />
+
+Codes: `x_sign_in_failed` (401, no session or an expired one), `wrong_handle` (403),
+`bad_request` (403 on an origin mismatch), `not_found`, `already_claimed`,
+`already_reclaimed`, `rate_limited`, `submit_unconfirmed`.
+
+---
+
+## Who this browser is on X
+
+<ParamField path="GET /api/x/me" type="endpoint" />
+
+<ResponseField name="configured" type="boolean">Whether this deployment can run X sign-in at all.</ResponseField>
+<ResponseField name="username" type="string | null">The handle this browser has proved, if any.</ResponseField>
+
+`POST` on the same path signs out by clearing the cookie.
+
+---
+
+## The handle's inbox
+
+<ParamField path="GET /api/x/inbox" type="endpoint" />
+
+Everything outstanding for the signed-in handle, read straight off the ledger with
+`claimable_balances?claimant=<derived key>`. It **takes no parameters**, so it can only
+ever answer about the handle in the session.
+
+<ResponseField name="username" type="string" />
+<ResponseField name="network" type="'public' | 'testnet'" />
+<ResponseField name="claims" type="array">
+  `{ balanceId, amount, expiresAt }`, expired ones already filtered out.
+</ResponseField>
+
+---
+
+## Signing in with X
+
+<ParamField path="GET /api/x/login?next=/claim/{balanceId}" type="endpoint" />
+
+Redirects to X's authorisation screen (OAuth 2.0 with PKCE), parking the state and
+verifier in a short-lived cookie. `next` must be a path on this site; anything else is
+ignored. `GET /api/x/callback` is where X comes back to, and it always redirects to that
+path with `?x=ok`, `?x=failed`, `?x=cancelled` or `?x=unavailable`.
+
+---
+
 ## Return it to the sender
 
 <ParamField path="POST /api/claims/{balanceId}/reclaim" type="endpoint" />
@@ -162,6 +246,10 @@ money.
 | `bad_request` | 400 | The body did not make sense. |
 | `amount_too_large` | 400 | Above `COURIER_MAX_SEND_XLM`. |
 | `bad_passphrase` | 400 / 403 | 400 if none was sent, 403 if it derives the wrong key. |
+| `amount_too_small` | 400 | A handle send below `COURIER_MIN_HANDLE_SEND_XLM`. |
+| `x_sign_in_failed` | 401 | No X session, or one that has expired. |
+| `wrong_handle` | 403 | The signed-in handle is not a claimant on this balance. |
+| `x_not_configured` | 503 | This deployment has no X app configured. |
 | `not_found` | 404 | No such balance, or a link missing its fragment. |
 | `already_claimed` | 409 | Someone opened it first. |
 | `already_reclaimed` | 409 | It went back to the sender. |

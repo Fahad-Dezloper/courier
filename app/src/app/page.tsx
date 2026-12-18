@@ -14,9 +14,12 @@ import Numpad, { applyKey, clean, type PadKey } from "@/components/Numpad";
 import {
   CourierError,
   createClaim,
+  createHandleClaim,
   getSenderLabel,
   setSenderLabel,
+  xMe,
   type CreateClaimResult,
+  type CreateHandleClaimResult,
 } from "@/lib/courier";
 import { copyText, explorerTx, money, moneyShort, shortId } from "@/lib/format";
 
@@ -44,7 +47,11 @@ export default function SendPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreateClaimResult | null>(null);
+  const [sentToHandle, setSentToHandle] = useState<CreateHandleClaimResult | null>(null);
   const [createdAmount, setCreatedAmount] = useState(0);
+  /* null while unknown: the handle tab is neither offered nor refused until
+     the server has said whether this deployment can run the X flow at all. */
+  const [xReady, setXReady] = useState<boolean | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -56,6 +63,9 @@ export default function SendPage() {
 
   useEffect(() => {
     setSender(getSenderLabel());
+    // One read, on arrival: can this deployment run the X flow? The answer
+    // decides whether the handle tab sends or explains itself.
+    void xMe().then((me) => setXReady(me.configured));
   }, []);
 
   const numeric = useMemo(() => Number.parseFloat(amount), [amount]);
@@ -102,10 +112,24 @@ export default function SendPage() {
   }
 
   const onSend = useCallback(async () => {
-    if (tab !== "link" || !valid || sending) return;
+    if (!valid || sending) return;
+    if (tab === "x" && handle.trim() === "") {
+      setError("Type the X handle this is for.");
+      return;
+    }
     setSending(true);
     setError(null);
     try {
+      if (tab === "x") {
+        const result = await createHandleClaim({
+          amount: numeric,
+          expiresInHours,
+          handle,
+        });
+        setSentToHandle(result);
+        setCreatedAmount(numeric);
+        return;
+      }
       const result = await createClaim({ amount: numeric, expiresInHours });
       setCreated(result);
       setCreatedAmount(numeric);
@@ -121,14 +145,14 @@ export default function SendPage() {
     } finally {
       setSending(false);
     }
-  }, [tab, valid, sending, numeric, expiresInHours]);
+  }, [tab, handle, valid, sending, numeric, expiresInHours]);
 
   /* The pad is the primary way in, but this also runs on a desktop, so the
      hardware keyboard has to reach the amount even when the focus is sitting
      on a pad key rather than in the field. Keystrokes aimed at a real input
      are left alone — that field cleans its own value. */
   useEffect(() => {
-    if (created) return;
+    if (created || sentToHandle) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -154,16 +178,25 @@ export default function SendPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [created, onPad, onSend]);
+  }, [created, sentToHandle, onPad, onSend]);
 
   function reset() {
     setCreated(null);
+    setSentToHandle(null);
     setAmount("");
+    setHandle("");
     setError(null);
   }
 
   const shareText = created
     ? `I sent you ${moneyShort(createdAmount)}. Open this: ${created.claimUrl}\n\nPasscode: ${created.passphrase}`
+    : "";
+
+  /* What the sender posts at them. The handle is in the text because that is
+     what makes it arrive: a post that names @alice reaches her notifications,
+     and the link is only useful to somebody who sees it. */
+  const postText = sentToHandle
+    ? `@${sentToHandle.handle} I sent you ${moneyShort(createdAmount)} on Stellar. It is yours: ${sentToHandle.claimUrl}`
     : "";
 
   return (
@@ -271,6 +304,82 @@ export default function SendPage() {
                 </button>
               </div>
             </>
+          ) : sentToHandle ? (
+            /* ── it is addressed to a handle ─────────────────── */
+            <>
+              <div className="center">
+                <p className="eyebrow">
+                  {sentToHandle.network === "testnet" ? "Stellar testnet" : "Stellar"}
+                </p>
+                <h1 className="title num" style={{ marginTop: 6 }}>
+                  {money(createdAmount)}
+                </h1>
+                <p className="sub" style={{ marginTop: 6 }}>
+                  waiting for @{sentToHandle.handle}
+                </p>
+              </div>
+
+              {/* No passphrase row here, and nothing to keep safe: the key is
+                  derived from the handle when X confirms it, so there is no
+                  second half of anything for the sender to lose or leak. */}
+              <p className="hint center" style={{ marginTop: 14 }}>
+                They collect it by signing in with X. Nobody else can, whoever
+                has the link. If they never do, it comes back to you.
+              </p>
+
+              <div className="stack" style={{ marginTop: 18 }}>
+                <CopyRow
+                  label="Link"
+                  value={sentToHandle.claimUrl}
+                  display={`…/claim/${shortId(sentToHandle.balanceId, 8, 6)}`}
+                  onCopied={() => say("Link copied")}
+                />
+              </div>
+
+              <p className="hint center" style={{ marginTop: 14 }}>
+                <a
+                  href={explorerTx(sentToHandle.txHash, sentToHandle.network)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  style={{ textDecoration: "underline", textUnderlineOffset: 3 }}
+                >
+                  See the transaction
+                </a>
+              </p>
+
+              <hr className="perf" />
+
+              <div className="stack">
+                {/* The post is what delivers it. Opening X's own composer with
+                    the text already in it is the shortest path from "sent" to
+                    "they know", and it is a link rather than an API call
+                    because Courier is not given the right to post as anyone. */}
+                <a
+                  className="btn btn-primary"
+                  href={`https://x.com/intent/post?text=${encodeURIComponent(postText)}`}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  Post it to @{sentToHandle.handle}
+                </a>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    const ok = await copyText(postText);
+                    say(ok ? "Copied, ready to paste" : "Copy failed");
+                  }}
+                >
+                  Copy the message
+                </button>
+                <button
+                  className="btn-link"
+                  style={{ margin: "4px auto 0" }}
+                  onClick={reset}
+                >
+                  Send another
+                </button>
+              </div>
+            </>
           ) : (
             /* ── compose ────────────────────────────────────── */
             <>
@@ -293,8 +402,8 @@ export default function SendPage() {
                     {t.label}
                   </button>
                 ))}
-                {tab === "x" ? (
-                  <span className="tab-note">Coming soon</span>
+                {tab === "x" && xReady === false ? (
+                  <span className="tab-note">Not configured</span>
                 ) : null}
               </div>
 
@@ -328,8 +437,9 @@ export default function SendPage() {
                     />
                   </div>
                   <p className="hint" style={{ marginTop: 10 }}>
-                    We post the link to them and they claim it in one tap.
-                    Not switched on yet.
+                    {xReady === false
+                      ? "Sending to a handle is not switched on for this deployment."
+                      : "Only that account can collect it. They sign in with X, and the money opens an account that is theirs alone."}
                   </p>
                 </div>
               )}
@@ -414,14 +524,23 @@ export default function SendPage() {
                   style so the short-screen tiers can close it. */}
               <button
                 className="btn btn-primary send-go"
-                disabled={tab !== "link" || !valid || sending}
+                disabled={
+                  !valid ||
+                  sending ||
+                  (tab === "x" && (handle.trim() === "" || xReady === false))
+                }
                 onClick={onSend}
               >
                 {sending ? (
                   <>
                     <span className="spinner" />
-                    Making the link
+                    {tab === "x" ? "Sending" : "Making the link"}
                   </>
+                ) : tab === "x" ? (
+                  /* There is no link on this path, so the button cannot say it
+                     is making one. It says where the money is going, which is
+                     the one thing worth confirming before it goes. */
+                  <>Send to @{handle.trim().replace(/^@/, "") || "them"}</>
                 ) : (
                   <>Get started</>
                 )}

@@ -1447,6 +1447,55 @@ a.bottombar-link:focus-visible {
   animation: rise 180ms ease both;
 }
 
+/* ── the X inbox ─────────────────────────────────────────────────────────
+   One row per claim waiting for a handle: the amount, when it goes back, and
+   the button. Rows rather than cards because a person with four of these
+   wants to read four amounts, not four boxes.
+   ─────────────────────────────────────────────────────────────────────── */
+
+.inbox {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  text-align: left;
+}
+
+.inbox-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.inbox-amount {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.inbox-when {
+  grid-column: 1;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* The button spans both rows of the row's own grid, so it sits against the
+   amount and its date rather than under one of them. */
+.inbox-go {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 40px;
+  padding-inline: 18px;
+  width: auto;
+}
+
 /* ── short screens ──────────────────────────────────────────────────────
    The send screen has to fit without scrolling, and the sizes above need
    about 670px of viewport to do it. Two tiers, because the gap between a

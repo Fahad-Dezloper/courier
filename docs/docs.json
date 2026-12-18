@@ -21,7 +21,7 @@
         "groups": [
           {
             "group": "Start here",
-            "pages": ["index", "quickstart", "how-it-works"]
+            "pages": ["index", "quickstart", "how-it-works", "send-to-x"]
           },
           {
             "group": "Run it",
