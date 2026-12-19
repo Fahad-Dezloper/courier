@@ -6,44 +6,53 @@ import {
   SEND_PER_IP_PER_HOUR,
   X_CONFIGURED,
 } from "@/server/config";
-import { issueClaim, issueHandleClaim } from "@/server/issue";
+import { prepareHandleIssue, prepareIssue } from "@/server/issue";
 import { normaliseHandle } from "@/server/xhandle";
 import { clientIp, humanWait, reserve } from "@/server/ratelimit";
 import { body, fail, ok } from "@/server/respond";
 
 /**
- * POST /api/claims — create a claim.
+ * POST /api/claims — build a send for the sender's wallet to sign.
  *
- * This is the server half of `createClaim` in src/lib/courier.ts. It exists so
- * that the sender's secret, the relayer's secret and the derivation of the
- * recipient key all stay on this side of the network: the browser posts an
- * amount and gets back two strings it is responsible for delivering.
+ * It used to create the claim outright, out of a float this server held the
+ * key to. The money is the sender's own now, so this endpoint stops one step
+ * short: it answers with an unsigned transaction, their wallet signs it, and
+ * `/api/claims/submit` takes it back.
  *
- * It spends real float and has no authentication, so three caps stand in place
- * of one: a per-address speed bump, a daily budget measured off the ledger, and
- * the float floor. For a product with accounts, this is where they would go.
+ * What still happens on this side is everything that must not happen in a
+ * browser: deriving the recipient key, choosing the claimants and their
+ * deadlines, and deciding what Courier is willing to put its own sponsorship
+ * behind. The browser never sees a secret and never builds a transaction.
+ *
+ * Nothing is spent here and nothing is remembered — the response is the only
+ * copy of the two key halves, and the transaction it carries is worthless
+ * until the sender signs it.
  */
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/** The submission queue waits up to STELLAR_SEQUENCE_WAIT_MS (30s) for a turn
- *  on an account, and each Horizon call gets up to 20s. A platform limit
- *  below that kills the request before the app can answer "busy" itself,
- *  which looks to the caller like a lost payment rather than a refusal. */
-export const maxDuration = 60;
+export const maxDuration = 30;
 
 const HOUR = 3_600_000;
 
-type Body = { amount: number; expiresInHours: number; handle?: string };
+type Body = {
+  amount: number;
+  expiresInHours: number;
+  handle?: string;
+  /** The connected wallet's address. The money leaves this account. */
+  sender: string;
+};
 
 export async function POST(req: Request) {
   try {
-    const { amount, expiresInHours, handle: rawHandle } = await body<Body>(req);
+    const { amount, expiresInHours, handle: rawHandle, sender } = await body<Body>(req);
+
+    if (typeof sender !== "string" || !/^G[A-Z2-7]{55}$/.test(sender)) {
+      throw new ApiError("bad_request", "Connect a wallet first.");
+    }
 
     // Two kinds of send through one endpoint, because everything except who
-    // the claim is addressed to is identical: the caps, the budget, the float
-    // floor and the engine are the same code either way.
+    // the claim is addressed to is identical.
     const handle = rawHandle === undefined ? null : normaliseHandle(rawHandle);
     if (rawHandle !== undefined && !handle) {
       throw new ApiError(
@@ -77,14 +86,11 @@ export async function POST(req: Request) {
     if (value > MAX_SEND_XLM()) {
       throw new ApiError(
         "amount_too_large",
-        `This demo caps a single link at ${MAX_SEND_XLM()} XLM.`,
+        `Courier caps a single claim at ${MAX_SEND_XLM()} XLM.`,
         400,
       );
     }
 
-    // The floor is seconds rather than hours on purpose: the reclaim path is
-    // only testable end to end if a link can be made to expire while someone
-    // is watching. The UI offers 24 hours, 3 days and 7 days.
     const hours = Number(expiresInHours);
     if (!Number.isFinite(hours) || hours < 1 / 240 || hours > 24 * 30) {
       throw new ApiError(
@@ -93,53 +99,56 @@ export async function POST(req: Request) {
       );
     }
 
+    // Still per address, and still a speed bump rather than a gate. What it
+    // protects is no longer a float — it is the relayer's willingness to
+    // sponsor reserves, which is finite in exactly the same way.
     const ip = reserve(`send:${clientIp(req)}`, SEND_PER_IP_PER_HOUR(), HOUR);
     if (!ip.ok) {
       throw new ApiError(
         "rate_limited",
-        `That is a lot of links. Try again in ${humanWait(ip.retryAfterMs)}.`,
+        `That is a lot of claims. Try again in ${humanWait(ip.retryAfterMs)}.`,
         429,
       );
     }
 
     try {
       if (handle) {
-        const claim = await issueHandleClaim({
+        const prepared = await prepareHandleIssue({
+          senderPublicKey: sender,
           handle,
           amountXlm: value,
           expiresInHours: hours,
         });
         return ok({
           network: NETWORK(),
-          handle: claim.handle,
-          balanceId: claim.balanceId,
-          txHash: claim.txHash,
-          expiresAt: claim.expiresAt,
-          amount: claim.amount,
-          recipientPublicKey: claim.recipientPublicKey,
+          handle: prepared.handle,
+          xdr: prepared.xdr,
+          networkPassphrase: prepared.networkPassphrase,
+          expiresAt: prepared.expiresAt,
+          amount: prepared.amount,
+          recipientPublicKey: prepared.recipientPublicKey,
           // Deliberately absent: linkKey and passphrase. There are none. The
-          // key is derived from the handle when @alice proves it is hers, so
-          // there is nothing here for the sender to keep, lose or forward.
+          // key is derived from the handle when @alice proves it is hers.
         });
       }
 
-      const claim = await issueClaim({ amountXlm: value, expiresInHours: hours });
+      const prepared = await prepareIssue({
+        senderPublicKey: sender,
+        amountXlm: value,
+        expiresInHours: hours,
+      });
       return ok({
-        // Which network this claim is on, so the sender's screen can label it
-        // without a second round trip. The alternative was a follow-up read
-        // whose failure left the badge saying nothing, and a receipt link
-        // withheld until it answered.
         network: NETWORK(),
-        balanceId: claim.balanceId,
-        linkKey: claim.linkKey,
-        passphrase: claim.passphrase,
-        txHash: claim.txHash,
-        expiresAt: claim.expiresAt,
-        amount: claim.amount,
-        recipientPublicKey: claim.recipientPublicKey,
+        xdr: prepared.xdr,
+        networkPassphrase: prepared.networkPassphrase,
+        linkKey: prepared.linkKey,
+        passphrase: prepared.passphrase,
+        expiresAt: prepared.expiresAt,
+        amount: prepared.amount,
+        recipientPublicKey: prepared.recipientPublicKey,
       });
     } catch (err) {
-      // Nothing was created, so the caller should not lose their slot.
+      // Nothing was built, so the caller should not lose their slot.
       ip.release();
       throw err;
     }

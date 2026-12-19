@@ -162,9 +162,13 @@ is what the `/v1` in the domain string is for.
 
 ## What bounds the money
 
-`/api/claims` is unauthenticated: it takes an amount, locks it out of the
-float, and hands the caller back a link. There are no accounts yet, so three
-caps stand between the float and a for-loop, and only two of them are real.
+`/api/claims` is unauthenticated, and what it can cost changed shape when the
+money moved into the sender's own wallet. It no longer spends a float: the
+amount leaves the sender's account, signed in their wallet, and this server has
+no key that can spend it. What it still commits is the relayer's working
+capital — three base reserves sponsored per outstanding claim, plus a fee and
+the recipient's account reserve when one is collected — so two caps stand
+between that and a for-loop.
 
 **1. Per address, in memory.** `COURIER_SEND_PER_IP_PER_HOUR`, counted per
 IPv6 /64 rather than per address, because one home connection is handed 18
@@ -172,33 +176,41 @@ quintillion of those and a per-address cap is free to walk past. It still lives
 in a `Map` in one serverless instance's memory, so it dies on a cold start and
 multiplies by however many instances the traffic provokes. A speed bump.
 
-**2. The daily budget, measured off the ledger.** `COURIER_DAILY_BUDGET_XLM`
-is the total XLM that may go into new claims in a rolling 24 hours, and it is
-computed by summing the sender account's own `create_claimable_balance`
-operations on chain. That number cannot be reset by a cold start, cannot be
-raised by provoking more instances, and cannot be side-stepped by arriving from
-a different address. It fails closed: if Horizon cannot be read, the budget
-reads as fully spent, because an endpoint that spends real money must not treat
-"I could not check" as "go ahead".
+**2. The float floor.** `COURIER_MIN_FLOAT_XLM`, checked against the relayer's
+live spendable balance before it agrees to sponsor anything, so it always keeps
+enough to redeem and return what is already outstanding.
 
-**3. The float floor.** `COURIER_MIN_FLOAT_XLM`, checked against the live
-balance on every call, so the relayer always keeps enough to redeem what is
-already outstanding.
+There used to be a third — a daily budget in XLM, measured off the sender
+account's own ledger history. It is gone, and putting it back would be a cap on
+how much of their own money a stranger may send rather than a protection of
+anything. For anything past a launch balance, cap 1 wants Vercel KV or Upstash
+behind the same `reserve()` signature in `src/server/ratelimit.ts`, which is
+why that file is separate.
 
-The honest summary: cap 1 is a nuisance to an attacker, caps 2 and 3 are
-arithmetic they cannot argue with. Keep the float small anyway. For anything
-past a launch float, cap 1 wants Vercel KV or Upstash behind the same
-`reserve()` signature in `src/server/ratelimit.ts`, which is why that file is
-separate.
+### The one place a signature is given to a stranger's transaction
+
+`/api/claims/submit` takes an envelope from a browser and puts the relayer's
+signature on it. That signature commits a reserve, so the envelope is read
+operation by operation first: exactly three operations in one order, the
+sponsorship sourced by the relayer and aimed at the transaction's own source,
+native XLM within the cap, three claimants with the deadlines the server
+chose, a memo that is absent or a handle label, and time bounds that do not
+outlive the attempt. `inspectSend` in `src/server/stellar.ts` is that reader,
+and `stellar.inspect.test.ts` builds a transaction for every refusal in it.
 
 ### What a send actually costs
 
-Worth knowing before pricing anything. Each outstanding claim locks about
-1 XLM of reserve, returned when it is claimed or reclaimed. But a *successful*
-claim opens a brand-new account for the recipient, sponsored by the relayer,
-and that sponsorship is permanent: the recipient would have to merge the
-account to release it, and nothing in the product asks them to. So every
-delivered payment costs the relayer roughly 1 XLM that does not come back.
+Worth knowing before pricing anything, and none of it falls on the sender:
+they are debited the amount they typed and about 0.00003 XLM of fee, nothing
+else.
+
+What the relayer carries, per claim: **1.5 XLM** of reserve while it is
+outstanding, three base reserves for a balance with three claimants, returned
+when it resolves either way. But a *successful* claim opens a brand-new account
+for the recipient, sponsored by the relayer, and that sponsorship is permanent:
+the recipient would have to merge the account to release it, and nothing in the
+product asks them to. So every delivered payment costs the relayer roughly
+1 XLM that does not come back.
 
 At a 5 XLM cap and a 1% fee that is 0.05 XLM of revenue against 1 XLM of sunk
 reserve. The unit economics only work at larger amounts, or if recipients
@@ -230,20 +242,18 @@ deadline rather than within an hour. On a Pro plan change the schedule to
 
 Project → Settings → Environment Variables. **Not one of these may be renamed
 to start with `NEXT_PUBLIC_`.** Next.js inlines every `NEXT_PUBLIC_*` value
-into the JavaScript it ships to the browser; the two secrets below sign
-transactions and hold the float, and in the browser they are simply gone.
+into the JavaScript it ships to the browser; the secrets below sign
+transactions and sponsor reserves, and in the browser they are simply gone.
 
 | variable | required | what it is |
 | --- | --- | --- |
-| `STELLAR_NETWORK` | no, but set it | `public` or `testnet`. Defaults to `testnet`. The passphrase and the default Horizon are both derived from it, so the two cannot disagree. |
+| `STELLAR_NETWORK` | no, but set it | `public` or `testnet`. Defaults to `public`. The passphrase and the default Horizon are both derived from it, so the two cannot disagree. |
 | `STELLAR_RELAYER_SECRET` | **yes — secret** | Signs every redemption, pays every fee, sponsors every recipient reserve. A hot wallet. |
-| `STELLAR_SENDER_SECRET` | **yes — secret** | The account the money leaves, and where a reclaim returns it. |
 | `CRON_SECRET` | **on mainnet — secret** | Authorises the hourly sweep. Empty refuses every call rather than allowing every call. `openssl rand -hex 32`. |
 | `STELLAR_CHANNEL_SECRETS` | no — secret | Comma-separated fee-paying channel keys. Empty is supported; with them a burst fits in one ledger instead of one per ledger. |
 | `STELLAR_HORIZON_URL` | no | Defaults to SDF's instance for the chosen network. Worth overriding: SDF keeps one year of history and its rate limit is unpublished. |
-| `COURIER_MAX_SEND_XLM` | no | Largest single link. Default 5 on mainnet, 100 on testnet. **Read the note in `config.ts` before raising it** — this number and the passphrase width move together. |
-| `COURIER_DAILY_BUDGET_XLM` | no | Total XLM into new claims per rolling 24h. Default 50 on mainnet, 10000 on testnet. Measured off the ledger, so it is the one cap that holds. |
-| `COURIER_MIN_FLOAT_XLM` | no | Stop creating claims below this spendable balance. Default 25. |
+| `COURIER_MAX_SEND_XLM` | no | Largest single claim. Default 5 on mainnet, 100 on testnet. **Read the note in `config.ts` before raising it** — this number and the passphrase width move together. |
+| `COURIER_MIN_FLOAT_XLM` | no | Stop opening claims when the relayer's spendable balance falls below this. Default 25. |
 | `COURIER_SEND_PER_IP_PER_HOUR` | no | Default 10. Per /64, and a speed bump rather than a gate. |
 | `STELLAR_FEE_PER_OP` | no | Max fee per operation in stroops. Default 1000. |
 | `STELLAR_FEE_CAP_PER_OP` | no | Ceiling the engine escalates to under surge. Default 20000. |

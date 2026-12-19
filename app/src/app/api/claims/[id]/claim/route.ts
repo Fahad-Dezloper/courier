@@ -1,6 +1,6 @@
 import { ApiError } from "@/server/errors";
 import { BadLinkKeyError, deriveRecipientKeypair } from "@/server/derive";
-import { claimFunds, getClaimStatus } from "@/server/stellar";
+import { balanceIdFrom, claimFunds, getClaimStatus } from "@/server/stellar";
 import { clientIp, humanWait, reserve } from "@/server/ratelimit";
 import { body, fail, ok } from "@/server/respond";
 
@@ -40,15 +40,15 @@ const HOUR = 3_600_000;
  *  64 MiB scrypt. */
 const ATTEMPTS_PER_IP_PER_HOUR = 30;
 
-type Body = { linkKey: string; passphrase: string };
+type Body = { linkKey: string; passphrase: string; balanceId?: string };
 
 export async function POST(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { id } = await ctx.params;
-    const { linkKey, passphrase } = await body<Body>(req);
+    const { id: given } = await ctx.params;
+    const { linkKey, passphrase, balanceId: hint } = await body<Body>(req);
 
     if (!linkKey) {
       // The fragment never arrived: a hand-retyped or truncated link.
@@ -63,6 +63,15 @@ export async function POST(
         "bad_passphrase",
         "Type the passphrase that came with the link.",
         400,
+      );
+    }
+
+    const id = await balanceIdFrom(given, hint);
+    if (!id) {
+      throw new ApiError(
+        "not_found",
+        "This link does not lead anywhere. It may have been collected already.",
+        404,
       );
     }
 

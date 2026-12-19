@@ -1619,3 +1619,158 @@ a.bottombar-link:focus-visible {
     margin-top: 10px;
   }
 }
+
+/* ── the wallet strip ───────────────────────────────────────────────────────
+   Above the tabs, and quieter than everything below it. It is a statement of
+   fact — this account, this much — not a control, so it carries no fill and no
+   weight: the one thing on it that invites a press is "Change", set in muted
+   text at the far edge where a thumb reaching for the amount will not find it.
+
+   It sits in the card's own gutter (the negative margin matches .tabs) so the
+   hairline under it runs the full width of the box, which is what makes it
+   read as a header for the form rather than a row inside it. */
+.wallet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: -6px -20px 0;
+  padding: 0 20px 12px;
+  min-height: 24px;
+  font-size: 13px;
+}
+
+.wallet-who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+/* A connected wallet is the only green thing on this screen, and it is four
+   pixels of it. */
+.wallet-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+
+.wallet-addr {
+  color: var(--muted);
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wallet-right {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex: none;
+}
+
+.wallet-bal {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-empty {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.wallet-change,
+.wallet-connect {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+}
+
+.wallet-change:hover,
+.wallet-connect:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+/* Not connected: the one thing on the strip, and it reads as an instruction
+   rather than a status. */
+.wallet-off {
+  justify-content: center;
+  padding-bottom: 14px;
+}
+
+.wallet-connect {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration-color: var(--kraft);
+}
+
+/* The picker replaces the strip in place rather than opening over it: there
+   are three wallets, they fit, and a modal for three rows is a modal for
+   nothing. */
+.wallet-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.wallet-option {
+  appearance: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.wallet-option:hover:not(:disabled) {
+  border-color: var(--kraft);
+}
+
+.wallet-option:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.wallet-option-name {
+  font-weight: 650;
+}
+
+.wallet-option-note {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+@media (max-width: 420px) {
+  .wallet-option {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .wallet-option-note {
+    text-align: left;
+  }
+}

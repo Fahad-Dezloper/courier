@@ -17,15 +17,18 @@ preset alone.
 ## Keys
 
 <ParamField path="STELLAR_RELAYER_SECRET" type="string" required>
-  Sources and signs every redemption, pays every fee, and sponsors the reserve of every
-  account it opens for a recipient. A hot wallet. On mainnet this wants a KMS or HSM
-  signer and only the float it needs.
+  Signs every redemption, pays every fee, sponsors the reserve of every claim opened and
+  every account it opens for a recipient, and is the last claimant on every claim so an
+  unclaimed one can be returned. A hot wallet. On mainnet this wants a KMS or HSM signer
+  and only the balance it needs.
 </ParamField>
 
-<ParamField path="STELLAR_SENDER_SECRET" type="string" required>
-  The account the money actually leaves, and where a reclaim returns it. Separate from the
-  relayer so the signer and the float can be separated later without touching the code.
-</ParamField>
+<Note>
+  **There is no sender key.** There used to be, and it held a float that every send came
+  out of. A claim is now created out of the sender's own account and signed in their own
+  wallet, so a Courier deployment holds no key that can spend anybody's money. The relayer
+  below is the only key, and what it holds is working capital for reserves and fees.
+</Note>
 
 <ParamField path="STELLAR_CHANNEL_SECRETS" type="string" default="">
   Comma-separated, no spaces. Each channel sources envelopes and pays fees so that
@@ -36,12 +39,13 @@ preset alone.
 
 ## Network
 
-<ParamField path="STELLAR_NETWORK" type="'testnet' | 'public'" default="testnet">
+<ParamField path="STELLAR_NETWORK" type="'testnet' | 'public'" default="public">
   One word chooses the network, and both the passphrase and the default Horizon URL are
   derived from it. These used to be separate settings, which allowed a build that signs
   envelopes valid on mainnet and submits them to a testnet operator: a correctly signed,
-  replayable transaction spending real float, handed to a stranger's logs. That state is
-  no longer reachable.
+  replayable transaction spending real money, handed to a stranger's logs. That state is
+  no longer reachable. Mainnet is the default; `testnet` is for local development and
+  `npm run e2e`.
 </ParamField>
 
 <ParamField path="STELLAR_HORIZON_URL" type="string">
@@ -66,9 +70,17 @@ Horizon is a refusal, not a shrug.
 
 ## What bounds the money
 
-`POST /api/claims` is unauthenticated: it takes an amount, locks it out of the float, and
-hands the caller back a link. There are no accounts yet, so three caps stand between the
-float and a for-loop — and only two of them are real.
+`POST /api/claims` is unauthenticated, and what it can cost changed when the money moved
+into the sender's own wallet. It spends no float: the amount leaves the sender's account,
+signed in their wallet. What it commits is the relayer's working capital — three base
+reserves sponsored per outstanding claim, plus a fee and the recipient's account reserve
+when one is collected — so two caps stand between that and a for-loop.
+
+The relayer also co-signs the envelope the browser hands back to `POST /api/claims/submit`,
+and that envelope is read operation by operation before the signature goes on: three
+operations in one order, the sponsorship aimed at the transaction's own source, native XLM
+within the cap, and the claimants and deadlines the server chose. An edited transaction is
+refused rather than sponsored.
 
 <ParamField path="COURIER_SEND_PER_IP_PER_HOUR" type="number" default="10">
   **A speed bump.** Counted per IPv6 /64 rather than per address, because one home
@@ -77,18 +89,10 @@ float and a for-loop — and only two of them are real.
   the traffic provokes.
 </ParamField>
 
-<ParamField path="COURIER_DAILY_BUDGET_XLM" type="number" default="50 on mainnet, 10000 on testnet">
-  **The cap that holds.** Total XLM that may go into new claims in a rolling 24 hours,
-  computed by summing the sender account's own `create_claimable_balance` operations on
-  chain. It cannot be reset by a cold start, cannot be raised by provoking more instances,
-  and cannot be side-stepped by arriving from a different address. It fails closed: if
-  Horizon cannot be read, the budget reads as fully spent.
-</ParamField>
-
 <ParamField path="COURIER_MIN_FLOAT_XLM" type="number" default="25">
-  Stop creating claims once the sender's spendable XLM falls to this, so the relayer can
-  still afford to redeem what is already outstanding. Checked against the live balance on
-  every call.
+  **The cap that holds.** Stop opening claims once the relayer's spendable XLM falls to
+  this, so it can still afford to redeem and return what is already outstanding. Checked
+  against the live balance on every call.
 </ParamField>
 
 <ParamField path="COURIER_MAX_SEND_XLM" type="number" default="5 on mainnet, 100 on testnet">

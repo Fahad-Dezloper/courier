@@ -49,12 +49,14 @@ export class ConfigError extends Error {
  * correctly signed, replayable mainnet transaction handed to a stranger.
  * Deriving both from one word means that state cannot be configured.
  *
- * Defaults to testnet. Mainnet is opt-in, in writing.
+ * Defaults to mainnet, because that is what this product is. Testnet is opt-in
+ * and exists for local development and `npm run e2e`, which prove a change end
+ * to end without real money; a deployment that wants it says so in writing.
  */
 export type StellarNetwork = "public" | "testnet";
 
 export const NETWORK = (): StellarNetwork => {
-  const raw = str("STELLAR_NETWORK", "testnet").trim().toLowerCase();
+  const raw = str("STELLAR_NETWORK", "public").trim().toLowerCase();
   if (raw === "public" || raw === "mainnet" || raw === "pubnet") return "public";
   if (raw === "testnet" || raw === "test") return "testnet";
   throw new ConfigError(
@@ -145,13 +147,8 @@ export function relayerKeypair(): Keypair {
   return Keypair.fromSecret(str("STELLAR_RELAYER_SECRET"));
 }
 
-/** Holds the float that is actually sent, and is the reclaim destination. */
-export function senderKeypair(): Keypair {
-  return Keypair.fromSecret(str("STELLAR_SENDER_SECRET"));
-}
-
 /**
- * Largest single claim /api/claims will create, in XLM.
+ * Largest single claim /api/claims will build, in XLM.
  *
  * READ THIS BEFORE RAISING IT. The endpoint is unauthenticated, and a claim
  * link is protected by a four-word passphrase: 512 words, nine bits each,
@@ -169,24 +166,22 @@ export function senderKeypair(): Keypair {
  */
 export const MAX_SEND_XLM = () => num("COURIER_MAX_SEND_XLM", IS_MAINNET() ? 5 : 100);
 
-/** Refuse to create new claims once the sender's spendable XLM drops here, so
- *  the relayer always keeps enough to redeem what is already outstanding. */
-export const MIN_SENDER_FLOAT_XLM = () => num("COURIER_MIN_FLOAT_XLM", 25);
-
 /**
- * Total XLM /api/claims may put into new claims in a rolling 24 hours.
+ * There is no daily budget any more, and this note is here so nobody adds one
+ * back by reflex.
  *
- * The per-IP limit is a speed bump — it lives in a per-instance Map, resets on
- * every cold start, and any home IPv6 connection has 2^64 addresses to spend.
- * This cap is different: it is measured by summing the sender account's own
- * `create_claimable_balance` operations on the ledger, which no caller can
- * forge, reset or scale out of. See `spentTodayXLM` in server/stellar.ts.
+ * A budget made sense while Courier held the float: the money at risk was the
+ * operator's, and the cap was measured off the sender account's own ledger
+ * history. The money is the sender's own wallet now. Capping how much of their
+ * own XLM a stranger may put into a claim would be a limit on them, not a
+ * protection of anything.
  *
- * It is denominated in XLM rather than in requests, because what needs
- * bounding is the money, not the traffic.
+ * What is still the operator's, and so still worth bounding, is the relayer's
+ * sponsorship: every outstanding claim locks three base reserves of it, and
+ * every collection costs a fee and the recipient's account reserve. That is
+ * bounded by two things that remain — the per-IP speed bump below, and the
+ * float floor `prepareSend` checks before it agrees to sponsor anything.
  */
-export const DAILY_BUDGET_XLM = () =>
-  num("COURIER_DAILY_BUDGET_XLM", IS_MAINNET() ? 50 : 10_000);
 
 /**
  * Shared secret for the scheduled sweep at /api/cron/sweep.
@@ -197,8 +192,10 @@ export const DAILY_BUDGET_XLM = () =>
  */
 export const CRON_SECRET = () => str("CRON_SECRET", "");
 
-/** Per-IP cap on the send endpoint. A speed bump above the budget, not a gate:
- *  see the note on DAILY_BUDGET_XLM for why it cannot be the real limit. */
+/** Per-IP cap on the send endpoint. A speed bump: it lives in a per-instance
+ *  Map, resets on every cold start, and any home IPv6 connection has 2^64
+ *  addresses to spend. What it protects is the relayer's sponsorship, not
+ *  anybody's money. */
 export const SEND_PER_IP_PER_HOUR = () => num("COURIER_SEND_PER_IP_PER_HOUR", 10);
 
 // ── sending to an X handle ─────────────────────────────────────────────────

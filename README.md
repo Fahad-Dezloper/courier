@@ -20,6 +20,9 @@ Send money to someone who has **no wallet, no app and no Stellar account**. They
 link, they open it, and the money is theirs. If they never open it, it comes back to you,
 on its own, with no server and no cron job watching the clock.
 
+The sender connects their own wallet, and the claim is created out of their own account
+and signed in their own wallet. Courier holds no key that can spend anybody's money.
+
 There is no smart contract here. Three operations that have been in the Stellar protocol
 since 2020 do the whole job.
 
@@ -63,7 +66,7 @@ what the operator can and cannot do, is in
 | --- | --- |
 | **Claimable balances** ([CAP-23](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0023.md)) | Value can be addressed to a public key that does not exist on the ledger yet. The recipient's account and trustline are only checked when they claim. |
 | **Sponsored reserves** ([CAP-33](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0033.md)) | Their account is created with a starting balance of **zero**. Courier pays the reserve and gets it back when the balance is claimed. |
-| **Claim predicates** | The sender is listed as a second claimant behind a time condition, so unclaimed money returns automatically. Nothing is ever stranded. |
+| **Claim predicates** | The sender's own wallet is a second claimant behind a time condition, and Courier a third a day later, so unclaimed money comes back whether or not the sender ever returns. Nothing is ever stranded. |
 
 On Ethereum this is an escrow contract you write, deploy and audit. On Solana you cannot
 send to someone at all until a rent-funded token account exists.
@@ -109,9 +112,11 @@ Measured end to end, through the product's own HTTP API, against testnet:
 | 4, across 8 channels | 4 of 4 | 5.3s | 1 |
 | 8, across 8 channels | 8 of 8 | 6.9s | **1** |
 
-Eight channels, eight transactions, one ledger, each carrying a `create_claimable_balance`
-sourced from the sender. The one-per-ledger limit has not moved; it now applies to
-accounts that hold nothing worth queueing for.
+Eight channels, eight transactions, one ledger. A send signed by the sender's own wallet
+is sourced from their own account and needs no channel at all — their sequence number,
+their fee — so channels now carry the claims and returns the relayer sources itself. The
+one-per-ledger limit has not moved; it applies to accounts that hold nothing worth
+queueing for.
 
 If a submission still cannot be settled, the answer is `submit_unconfirmed` — the one error
 code in the product that does not say "nothing was moved", because it does not know.
@@ -122,21 +127,22 @@ on the funded accounts instead, one per ledger. Both configurations are covered 
 
 ## Try it yourself
 
-[**courier.cash**](https://www.courier.cash) is the product, not a demo of it: a send there
-creates a real claimable balance on Stellar and hands you the link and the passphrase to
-pass on. Takes about thirty seconds on a phone.
+[**courier.cash**](https://www.courier.cash) is the product, not a demo of it: connect a
+wallet, send, and it creates a real claimable balance on Stellar and hands you the link and
+the passphrase to pass on. Takes about thirty seconds on a phone. You need a Stellar wallet
+with a little XLM in it — Freighter, Lobstr or Albedo — because the money comes out of your
+own account.
 
-The public endpoints are capped per address and per day, with the sender's spendable
-balance read off the ledger as a floor that cannot be evaded. What bounds the money, and
-why each bound is the number it is, is in
-[`app/README.md`](app/README.md#what-bounds-the-money).
+The send endpoint is capped per address, with the relayer's spendable balance read off the
+ledger as a floor on what it will sponsor. What bounds the money, and why each bound is the
+number it is, is in [`app/README.md`](app/README.md#what-bounds-the-money).
 
 ## Run it locally
 
 ```bash
 cd app
 npm install
-npm run setup:testnet   # mints and funds a testnet relayer + sender, writes .env
+npm run setup:testnet   # mints and funds a testnet relayer + test wallet, writes .env
 npm run setup:channels  # optional: eight fee-paying channel accounts
 npm run setup:x         # optional: what to register at X, and the two secrets it needs
 npm run dev             # http://localhost:3300
@@ -174,19 +180,26 @@ is ported into `app/src/server/stellar.ts`. Change the mechanic in both.
   [`app/src/server/derive.ts`](app/src/server/derive.ts).
 - A wrong passphrase derives a valid but wrong key, which is rejected against the on-chain
   claimant list before anything is submitted, so guessing never costs a fee.
-- Sponsoring reserves and fees for strangers is a drainable surface. The public endpoints
-  carry per-IP caps, a global daily cap, and a float floor read off the ledger.
+- **Courier never holds the money.** A claim leaves the sender's own account, signed in
+  their own wallet; the server's only key is the relayer, which sponsors reserves and pays
+  fees. It cannot send on anybody's behalf.
+- The relayer co-signs a transaction a browser hands it, so that transaction is read
+  operation by operation before the signature goes on — three operations in one order, the
+  sponsorship aimed at the sender, the claimants exactly as prepared. Every refusal has a
+  test that builds the envelope it refuses
+  ([`stellar.inspect.test.ts`](app/src/server/stellar.inspect.test.ts)).
+- Sponsoring reserves and fees for strangers is a drainable surface. The send endpoint
+  carries a per-IP cap and a float floor read off the ledger.
 - `.env` is git-ignored. Never commit a relayer secret, and never give a Stellar
   environment variable a `NEXT_PUBLIC_` prefix.
 
 ## Status
 
-Stellar **testnet**, native XLM. Not audited.
+Stellar **mainnet**, native XLM. Not audited.
 
-One environment variable moves it to the public network — `STELLAR_NETWORK=public` — and
-the engine refuses to sign if Horizon's own passphrase disagrees with it. Mainnet needs
-funded keys, so switching it over is a deliberate act by whoever runs the deployment, not
-a default.
+`STELLAR_NETWORK` chooses the network and the engine refuses to sign if Horizon's own
+passphrase disagrees with it; it defaults to `public`, and `testnet` is for local
+development and `npm run e2e`, which prove a change end to end without real money.
 
 Sending to an X handle is built and proven end to end against testnet, and it is live only
 where the deployment has an X app configured — `npm run setup:x` prints what to register.

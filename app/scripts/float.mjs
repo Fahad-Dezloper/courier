@@ -1,11 +1,14 @@
 /**
- * `npm run float` — what the relayer and the sender can actually spend.
+ * `npm run float` — what the relayer and its channels can actually spend.
  *
- * "Balance" tells you almost nothing here: every outstanding claim and every
- * recipient account the relayer has sponsored raises an account's minimum
- * balance, and what is below the minimum cannot move. This prints both
- * numbers, plus how many more sends the float supports, so an empty account
- * is diagnosable in one command.
+ * "Balance" tells you almost nothing here: every outstanding claim whose
+ * reserve the relayer sponsors, and every recipient account it has opened,
+ * raises its minimum balance, and what is below the minimum cannot move. This
+ * prints both numbers, so an account that has quietly run out of room is
+ * diagnosable in one command.
+ *
+ * Senders' own wallets are not shown and are none of this script's business:
+ * Courier holds no key to them.
  *
  * It reads the same .env the app does, and prints public keys only.
  */
@@ -89,8 +92,8 @@ async function showChannels(secrets) {
 
   if (list.length === 0) {
     console.log(
-      "channels none configured  (sends queue on the sender and the relayer, one\n" +
-        "         per ledger — run `npm run setup:channels` to open more lanes)",
+      "channels none configured  (relayer transactions queue one per ledger\n" +
+        "         — run `npm run setup:channels` to open more lanes)",
     );
     return;
   }
@@ -123,6 +126,5 @@ async function showChannels(secrets) {
 
 console.log(`\nHorizon ${HORIZON}\n`);
 await show("relayer", env("STELLAR_RELAYER_SECRET"));
-await show("sender", env("STELLAR_SENDER_SECRET"));
 await showChannels(env("STELLAR_CHANNEL_SECRETS"));
 console.log("");

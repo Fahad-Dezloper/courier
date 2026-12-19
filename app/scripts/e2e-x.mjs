@@ -31,6 +31,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
+import { send as walletSend, wallet } from "./testwallet.mjs";
+
 const BASE = process.env.COURIER_BASE ?? "http://localhost:3300";
 const HORIZON = process.env.STELLAR_HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 const AMOUNT = Number(process.env.E2E_X_AMOUNT ?? 3);
@@ -127,7 +129,12 @@ async function main() {
   {
     const small = await api("/api/claims", {
       method: "POST",
-      body: { amount: 0.5, expiresInHours: 24, handle: HANDLE },
+      body: {
+        amount: 0.5,
+        expiresInHours: 24,
+        handle: HANDLE,
+        sender: wallet().publicKey(),
+      },
     });
     assert(
       small.status === 400 && small.payload?.error === "amount_too_small",
@@ -137,7 +144,12 @@ async function main() {
 
     const nonsense = await api("/api/claims", {
       method: "POST",
-      body: { amount: AMOUNT, expiresInHours: 24, handle: "not a handle" },
+      body: {
+        amount: AMOUNT,
+        expiresInHours: 24,
+        handle: "not a handle",
+        sender: wallet().publicKey(),
+      },
     });
     assert(
       nonsense.status === 400 && nonsense.payload?.error === "bad_request",
@@ -148,14 +160,29 @@ async function main() {
 
   // ── 2. the send ─────────────────────────────────────────────────────────
   log("\n2  the send");
-  const created = await api("/api/claims", {
-    method: "POST",
-    body: { amount: AMOUNT, expiresInHours: 24, handle: `@${HANDLE}` },
+  // Prepared here, signed by the test wallet, submitted back: the same two
+  // steps the browser takes, with scripts/testwallet.mjs standing in for the
+  // extension.
+  const { prepared, sent } = await walletSend(api, {
+    amount: AMOUNT,
+    expiresInHours: 24,
+    handle: `@${HANDLE}`,
   });
   if (
     !assert(
+      prepared.status === 200 && typeof prepared.payload?.xdr === "string",
+      "the server prepared an unsigned transaction",
+      `${prepared.status} ${prepared.payload?.error ?? ""}`,
+    )
+  ) {
+    log(`\n  stopping: ${JSON.stringify(prepared.payload)}\n`);
+    process.exit(1);
+  }
+  const created = sent;
+  if (
+    !assert(
       created.status === 200 && Boolean(created.payload?.balanceId),
-      "claim created",
+      "the wallet's signature was accepted and the claim is open",
       `${created.status} ${created.payload?.error ?? ""}`,
     )
   ) {
@@ -169,9 +196,9 @@ async function main() {
   log(`       tx       ${txHash}`);
 
   assert(
-    created.payload.handle === HANDLE,
+    prepared.payload.handle === HANDLE,
     "the server normalised @Handle to the handle it stored",
-    created.payload.handle,
+    prepared.payload.handle,
   );
   assert(
     created.payload.linkKey === undefined && created.payload.passphrase === undefined,
@@ -195,9 +222,14 @@ async function main() {
     derived,
   );
   assert(
-    claimants.length === 2,
-    "exactly two claimants: the recipient, and the sender after the deadline",
+    claimants.length === 3,
+    "three claimants: the handle, the sender after their deadline, and " +
+      "Courier's return path a day after that",
     String(claimants.length),
+  );
+  assert(
+    claimants.includes(wallet().publicKey()),
+    "the sender's own wallet can take it back, without Courier",
   );
 
   // ── 4. the memo ─────────────────────────────────────────────────────────

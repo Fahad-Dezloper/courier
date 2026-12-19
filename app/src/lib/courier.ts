@@ -39,7 +39,9 @@
 
 import type { CourierErrorCode } from "./codes";
 import type { Network } from "./format";
+import { codeOf } from "./shortid";
 import { SITE_ORIGIN } from "./site";
+import { signWithWallet, type WalletId } from "./wallet";
 
 export type { CourierErrorCode };
 
@@ -53,6 +55,10 @@ export type CreateClaimInput = {
   amount: number;
   /** How long the sender's funds stay locked before they can take them back. */
   expiresInHours: number;
+  /** Which wallet signs, and the account the money leaves. The server never
+   *  holds a key that can spend a sender's money. */
+  wallet: WalletId;
+  address: string;
 };
 
 export type CreateClaimResult = {
@@ -134,19 +140,28 @@ export class CourierError extends Error {
 
 /** Parses `#k=...&from=...`. Returns empty values rather than throwing on a
  *  link that was mangled in transit. */
-export function readFragment(): { linkKey: string | null; from: string | null } {
-  if (typeof window === "undefined") return { linkKey: null, from: null };
+export function readFragment(): {
+  linkKey: string | null;
+  from: string | null;
+  /** The full balance id, when the link carries it: the URL path holds only
+   *  eight characters of it now. */
+  balanceId: string | null;
+} {
+  if (typeof window === "undefined")
+    return { linkKey: null, from: null, balanceId: null };
   try {
     const raw = window.location.hash.replace(/^#/, "");
-    if (!raw) return { linkKey: null, from: null };
+    if (!raw) return { linkKey: null, from: null, balanceId: null };
     const params = new URLSearchParams(raw);
     const k = params.get("k");
+    const b = params.get("b");
     return {
+      balanceId: b && /^[0-9a-f]{72}$/i.test(b.trim()) ? b.trim().toLowerCase() : null,
       linkKey: k && k.trim() ? k.trim() : null,
       from: params.get("from"),
     };
   } catch {
-    return { linkKey: null, from: null };
+    return { linkKey: null, from: null, balanceId: null };
   }
 }
 
@@ -164,9 +179,13 @@ export function buildClaimUrl(
     typeof window !== "undefined" && window.location
       ? window.location.origin
       : SITE_ORIGIN;
-  const base = `${origin}/claim/${balanceId}`;
+  // Eight characters, not seventy-two. The full id travels in the fragment
+  // beside the key, so a link claim resolves without the server looking
+  // anything up; a handle claim has no fragment and is resolved off the
+  // ledger instead. See lib/shortid.ts.
+  const base = `${origin}/claim/${codeOf(balanceId)}`;
   if (!linkKey) return base;
-  const frag = new URLSearchParams({ k: linkKey });
+  const frag = new URLSearchParams({ k: linkKey, b: balanceId });
   if (from && from.trim()) frag.set("from", from.trim());
   return `${base}#${frag.toString()}`;
 }
@@ -209,57 +228,110 @@ async function call<T>(
 
 // ── the four functions the UI uses ─────────────────────────────────────────
 
+/**
+ * Send, from the sender's own wallet.
+ *
+ * Three steps, because the middle one is a human pressing confirm:
+ *
+ *   1. the server builds the transaction and hands it back unsigned
+ *   2. the wallet signs it, which is where the sender sees the amount and the
+ *      fee and can refuse
+ *   3. the server co-signs for the sponsorship and submits it
+ *
+ * Nothing moves until step three, and a sender who closes the wallet at step
+ * two has spent nothing. The two halves of the key come back in step one and
+ * are kept here, in this browser, exactly as before — the server still stores
+ * neither.
+ */
 export async function createClaim({
   amount,
   expiresInHours,
+  wallet,
+  address,
 }: CreateClaimInput): Promise<CreateClaimResult> {
   const sender = getSenderLabel();
 
-  const created = await call<{
+  const prepared = await call<{
     network?: Network;
-    balanceId: string;
+    xdr: string;
+    networkPassphrase: string;
     linkKey: string;
     passphrase: string;
-    txHash: string;
     expiresAt: string;
     amount: string;
   }>("/api/claims", {
     method: "POST",
-    body: { amount, expiresInHours },
+    body: { amount, expiresInHours, sender: address },
   });
 
-  const claimUrl = buildClaimUrl(created.balanceId, created.linkKey, sender);
+  const signedXdr = await signWithWallet({
+    id: wallet,
+    xdr: prepared.xdr,
+    networkPassphrase: prepared.networkPassphrase,
+    address,
+  });
+
+  const sent = await call<{
+    network?: Network;
+    balanceId: string;
+    code: string;
+    txHash: string;
+    expiresAt: string;
+    amount: string;
+  }>("/api/claims/submit", { method: "POST", body: { xdr: signedXdr } });
+
+  const claimUrl = buildClaimUrl(sent.balanceId, prepared.linkKey, sender);
 
   // The sender's own copy. This is the only record of either half of the key
   // anywhere — the server deliberately keeps none — so a sender who clears
   // this browser can no longer re-send the link, only wait for the claim to
-  // expire and reclaim it.
+  // expire and come back.
   remember({
-    balanceId: created.balanceId,
-    amount: Number(created.amount),
-    passphrase: created.passphrase,
-    linkKey: created.linkKey,
+    balanceId: sent.balanceId,
+    amount: Number(sent.amount),
+    passphrase: prepared.passphrase,
+    linkKey: prepared.linkKey,
     senderLabel: sender,
     createdAt: new Date().toISOString(),
-    expiresAt: created.expiresAt,
-    txHash: created.txHash,
+    expiresAt: sent.expiresAt,
+    txHash: sent.txHash,
   });
 
   return {
-    balanceId: created.balanceId,
+    balanceId: sent.balanceId,
     claimUrl,
-    passphrase: created.passphrase,
-    txHash: created.txHash,
+    passphrase: prepared.passphrase,
+    txHash: sent.txHash,
     // Same guard as the status path: the two known words or nothing.
-    network: asNetwork(created.network),
+    network: asNetwork(sent.network ?? prepared.network),
   };
+}
+
+/** What this wallet can put into a claim right now, read off the ledger. */
+export async function walletBalance(address: string): Promise<{
+  exists: boolean;
+  balanceXlm: number;
+  spendableXlm: number;
+  sendableXlm: number;
+  maxSendXlm: number;
+  network: Network | null;
+}> {
+  const res = await call<{
+    network?: Network;
+    exists: boolean;
+    balanceXlm: number;
+    spendableXlm: number;
+    sendableXlm: number;
+    maxSendXlm: number;
+  }>(`/api/wallet/${encodeURIComponent(address)}`);
+  return { ...res, network: asNetwork(res.network) };
 }
 
 export async function claimFunds({
   balanceId,
   passphrase,
 }: ClaimFundsInput): Promise<ClaimFundsResult> {
-  const { linkKey } = readFragment();
+  const { linkKey, balanceId: hint } = readFragment();
   if (!linkKey) {
     // Half the key is simply not here. Nothing to send to the server.
     throw new CourierError(
@@ -275,7 +347,7 @@ export async function claimFunds({
     txHash: string;
   }>(`/api/claims/${encodeURIComponent(balanceId)}/claim`, {
     method: "POST",
-    body: { linkKey, passphrase },
+    body: { linkKey, passphrase, balanceId: hint ?? undefined },
   });
 
   return {
@@ -289,7 +361,7 @@ export async function claimFunds({
 export async function reclaim({ balanceId }: ReclaimInput): Promise<ReclaimResult> {
   const result = await call<{ txHash: string }>(
     `/api/claims/${encodeURIComponent(balanceId)}/reclaim`,
-    { method: "POST" },
+    { method: "POST", body: { balanceId: readFragment().balanceId ?? undefined } },
   );
   settle(balanceId, "reclaimed", result.txHash);
   return result;
@@ -298,7 +370,7 @@ export async function reclaim({ balanceId }: ReclaimInput): Promise<ReclaimResul
 export async function getClaimStatus({
   balanceId,
 }: GetClaimStatusInput): Promise<GetClaimStatusResult> {
-  const { linkKey, from } = readFragment();
+  const { linkKey, from, balanceId: hint } = readFragment();
 
   // A link whose fragment did not survive the trip cannot be claimed no matter
   // what the ledger says, and "this link does not lead anywhere" is the screen
@@ -309,7 +381,10 @@ export async function getClaimStatus({
     expiresAt: string | null;
     network?: Network;
     handle?: string | null;
-  }>(`/api/claims/${encodeURIComponent(balanceId)}`);
+  }>(
+    `/api/claims/${encodeURIComponent(balanceId)}` +
+      (hint ? `?b=${encodeURIComponent(hint)}` : ""),
+  );
 
   const handle = typeof status.handle === "string" ? status.handle : null;
 
@@ -514,6 +589,9 @@ export function getStoredPassphrase(balanceId: string): string | undefined {
 // ── sending to an X handle ─────────────────────────────────────────────────
 
 export type CreateHandleClaimInput = {
+  /** Which wallet signs, and the account the money leaves. */
+  wallet: WalletId;
+  address: string;
   amount: number;
   expiresInHours: number;
   /** With or without the @, in any case; the server decides what is valid. */
@@ -541,39 +619,57 @@ export async function createHandleClaim({
   amount,
   expiresInHours,
   handle,
+  wallet,
+  address,
 }: CreateHandleClaimInput): Promise<CreateHandleClaimResult> {
   const sender = getSenderLabel();
 
-  const created = await call<{
+  const prepared = await call<{
     network?: Network;
     handle: string;
-    balanceId: string;
-    txHash: string;
+    xdr: string;
+    networkPassphrase: string;
     expiresAt: string;
     amount: string;
   }>("/api/claims", {
     method: "POST",
-    body: { amount, expiresInHours, handle },
+    body: { amount, expiresInHours, handle, sender: address },
   });
 
+  const signedXdr = await signWithWallet({
+    id: wallet,
+    xdr: prepared.xdr,
+    networkPassphrase: prepared.networkPassphrase,
+    address,
+  });
+
+  const sent = await call<{
+    network?: Network;
+    balanceId: string;
+    code: string;
+    txHash: string;
+    expiresAt: string;
+    amount: string;
+  }>("/api/claims/submit", { method: "POST", body: { xdr: signedXdr } });
+
   remember({
-    balanceId: created.balanceId,
-    amount: Number(created.amount),
+    balanceId: sent.balanceId,
+    amount: Number(sent.amount),
     passphrase: "",
     linkKey: "",
-    handle: created.handle,
+    handle: prepared.handle,
     senderLabel: sender,
     createdAt: new Date().toISOString(),
-    expiresAt: created.expiresAt,
-    txHash: created.txHash,
+    expiresAt: sent.expiresAt,
+    txHash: sent.txHash,
   });
 
   return {
-    balanceId: created.balanceId,
-    claimUrl: buildClaimUrl(created.balanceId, undefined, sender),
-    handle: created.handle,
-    txHash: created.txHash,
-    network: asNetwork(created.network),
+    balanceId: sent.balanceId,
+    claimUrl: buildClaimUrl(sent.balanceId, undefined, sender),
+    handle: prepared.handle,
+    txHash: sent.txHash,
+    network: asNetwork(sent.network ?? prepared.network),
   };
 }
 

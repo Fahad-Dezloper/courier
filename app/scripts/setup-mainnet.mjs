@@ -19,11 +19,19 @@
  *   It does not put these keys anywhere but this file. Copy them into your
  *   host's secret store yourself.
  *
- * WHAT YOU ARE CREATING: two hot keys. The relayer signs every redemption and
- * sponsors every recipient's reserve. The sender holds the float. Anyone who
- * reads either one can take what it holds, so hold as little as the product
- * needs to work and no more. For anything beyond a small launch float, these
- * belong behind a KMS or HSM signer rather than in an environment variable.
+ * WHAT YOU ARE CREATING: one hot key, plus fee-paying channels. The relayer
+ * signs every redemption, sponsors every claim's reserve and every recipient
+ * account it opens, and is the claimant that returns an unclaimed claim to
+ * whoever sent it.
+ *
+ * What it is NOT is a float. Courier does not hold the money any more: a claim
+ * is created out of the sender's own account, signed in the sender's own
+ * wallet, and this server has no key that can spend it. What the relayer holds
+ * is working capital for reserves and fees — a few XLM per outstanding claim,
+ * returned when the claim resolves. Anyone who reads this key can take what it
+ * holds, so hold as little as the product needs. For anything beyond a small
+ * launch balance it belongs behind a KMS or HSM signer rather than in an
+ * environment variable.
  */
 
 import { writeFileSync, existsSync } from "node:fs";
@@ -70,7 +78,6 @@ money permanently. Move it aside yourself if you are certain:
 const channelCount = Math.max(0, Math.min(50, Number(value("channels", 8)) || 0));
 
 const relayer = Keypair.random();
-const sender = Keypair.random();
 const channels = Array.from({ length: channelCount }, () => Keypair.random());
 
 const lines = [
@@ -80,9 +87,8 @@ const lines = [
   "",
   "STELLAR_NETWORK=public",
   "",
-  "# Hot keys. Fund these yourself, from a wallet you control, before deploying.",
+  "# The hot key. Fund it yourself, from a wallet you control, before deploying.",
   `STELLAR_RELAYER_SECRET=${relayer.secret()}`,
-  `STELLAR_SENDER_SECRET=${sender.secret()}`,
   "",
   "# Fee-paying channels: each one is another send that fits in the same ledger.",
   "# They hold fee money and nothing else, so they are cheap to rotate.",
@@ -92,7 +98,6 @@ const lines = [
   "# COURIER_MAX_SEND_XLM in src/server/config.ts before raising the first one:",
   "# the send cap and the passphrase width move together.",
   "COURIER_MAX_SEND_XLM=5",
-  "COURIER_DAILY_BUDGET_XLM=50",
   "COURIER_MIN_FLOAT_XLM=25",
   "",
   "# Shared secret for the scheduled sweep. Generate your own:",
@@ -104,9 +109,12 @@ const lines = [
 writeFileSync(OUT, lines.join("\n"), { mode: 0o600 });
 
 const fund = (n) => (n / 1).toFixed(1);
-const perRecipient = 1 + 1.05; // claim lock + sponsored account reserve, both ~1 XLM
-const suggestedSender = 25 + 50; // floor + one day's budget
-const suggestedRelayer = 10;
+// Per outstanding claim the relayer sponsors three base reserves (1.5 XLM) and,
+// when it is collected, the recipient's own account reserve (~1.05). Both come
+// back: the claim's reserve when it resolves, the account's if it is ever
+// merged. So this is working capital, not spend.
+const perClaim = 1.5 + 1.05;
+const suggestedRelayer = 35; // the 25 floor plus about four claims in flight
 const suggestedChannel = 2;
 
 console.log(`
@@ -115,16 +123,17 @@ Written: ${OUT}  (mode 0600)
 PUBLIC KEYS — these are the addresses to fund. Nothing is funded yet.
 
   relayer  ${relayer.publicKey()}
-  sender   ${sender.publicKey()}
 ${channels.map((k, i) => `  channel ${String(i).padStart(2)}  ${k.publicKey()}`).join("\n")}
 
 WHAT TO SEND, to make the defaults in that file work:
 
-  sender   ${fund(suggestedSender)} XLM   the 25 floor plus one day's 50 budget
-  relayer  ${fund(suggestedRelayer)} XLM   fees, plus ~${perRecipient.toFixed(2)} sponsored per recipient it opens
+  relayer  ${fund(suggestedRelayer)} XLM   the 25 floor, plus ~${perClaim.toFixed(2)} tied up per claim in flight
   each channel  ${fund(suggestedChannel)} XLM   1 base reserve, the rest is fees
 
-  Total for ${channelCount} channels: about ${(suggestedSender + suggestedRelayer + channelCount * suggestedChannel).toFixed(1)} XLM.
+  Total for ${channelCount} channels: about ${(suggestedRelayer + channelCount * suggestedChannel).toFixed(1)} XLM.
+
+Senders fund their own claims out of their own wallets. Nothing you put here is
+anybody's money but yours, and none of it is spent on a claim's amount.
 
 Every account needs at least 1 XLM to exist at all, so send that much even to
 a channel you intend to leave idle.

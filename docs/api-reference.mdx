@@ -18,12 +18,18 @@ on.
 
 ---
 
-## Create a claim
+## Prepare a claim
 
 <ParamField path="POST /api/claims" type="endpoint" />
 
-Spends float and has **no authentication**. The caps in
+Builds the send and answers with it **unsigned**, for the sender's wallet to sign. Nothing
+moves here and nothing is stored. It has **no authentication**; the caps in
 [Self-hosting](/self-host#what-bounds-the-money) are what stands in its place.
+
+<ParamField body="sender" type="string" required>
+  The connected wallet's address. The money leaves this account, so the transaction is
+  sourced by it and only its own signature can authorise it.
+</ParamField>
 
 <ParamField body="amount" type="number" required>
   XLM. Must be above zero and at or below `COURIER_MAX_SEND_XLM`.
@@ -48,7 +54,14 @@ Spends float and has **no authentication**. The caps in
   Which network this claim is on, so the sender's screen can label it without a second
   round trip.
 </ResponseField>
-<ResponseField name="balanceId" type="string">The claimable balance id.</ResponseField>
+<ResponseField name="xdr" type="string">
+  The unsigned transaction, base64. Three operations: the relayer's sponsorship, the
+  `create_claimable_balance` sourced by the sender, and the close of the sandwich.
+</ResponseField>
+<ResponseField name="networkPassphrase" type="string">
+  Hand it to the wallet with the envelope, so a wallet pointed at the wrong network
+  refuses rather than signs.
+</ResponseField>
 <ResponseField name="linkKey" type="string">
   Half of the recipient key, base64url. Belongs in the URL **fragment** so it never
   reaches a server log.
@@ -56,7 +69,6 @@ Spends float and has **no authentication**. The caps in
 <ResponseField name="passphrase" type="string">
   The other half: four words. Deliver it separately from the link.
 </ResponseField>
-<ResponseField name="txHash" type="string">The create transaction.</ResponseField>
 <ResponseField name="expiresAt" type="string">ISO 8601.</ResponseField>
 <ResponseField name="amount" type="string">Decimal string, as the ledger stores it.</ResponseField>
 <ResponseField name="recipientPublicKey" type="string">The key the money is addressed to.</ResponseField>
@@ -64,28 +76,67 @@ Spends float and has **no authentication**. The caps in
 ```bash
 curl -X POST https://www.courier.cash/api/claims \
   -H 'content-type: application/json' \
-  -d '{"amount":5,"expiresInHours":72}'
+  -d '{"amount":5,"expiresInHours":72,"sender":"GA…"}'
 ```
 
-Codes: `bad_request`, `amount_too_large`, `amount_too_small`, `x_not_configured`,
-`rate_limited`, `insufficient_funds`, `submit_unconfirmed`, `server_misconfigured`.
+Codes: `bad_request`, `amount_too_large`, `amount_too_small`, `account_not_funded`,
+`x_not_configured`, `rate_limited`, `insufficient_funds`, `server_misconfigured`.
+
+---
+
+## Submit the signed claim
+
+<ParamField path="POST /api/claims/submit" type="endpoint" />
+
+Takes the wallet-signed envelope back, co-signs the sponsorship and submits it. This is
+where the money moves.
+
+Before the relayer's signature goes on, the envelope is read operation by operation: three
+operations in that order, the sponsorship sourced by the relayer and aimed at the
+transaction's own source, native XLM within the cap, three claimants with the deadlines
+the server chose, a memo that is absent or a handle label, and time bounds that do not
+outlive the attempt. Anything else answers `not_the_transaction` and is not signed.
+
+<ParamField body="xdr" type="string" required>
+  The signed transaction, base64, exactly as the wallet returned it.
+</ParamField>
+
+<ResponseField name="balanceId" type="string">The claimable balance id, parsed out of the result.</ResponseField>
+<ResponseField name="code" type="string">
+  The eight characters that stand for it in a link: `/claim/<code>`.
+</ResponseField>
+<ResponseField name="txHash" type="string">The transaction that opened the claim.</ResponseField>
+<ResponseField name="senderPublicKey" type="string">The account it came out of.</ResponseField>
+<ResponseField name="expiresAt" type="string">ISO 8601.</ResponseField>
+<ResponseField name="amount" type="string">Decimal string, as the ledger stores it.</ResponseField>
+
+Codes: `bad_request`, `not_the_transaction`, `wrong_network`, `network`,
+`submit_unconfirmed`, `server_misconfigured`.
 
 ---
 
 ## Read a claim
 
-<ParamField path="GET /api/claims/{balanceId}" type="endpoint" />
+<ParamField path="GET /api/claims/{code}" type="endpoint" />
 
 Public and safe to poll. Reveals no key material.
 
+The path takes either spelling: the eight-character code a link carries, or a full 72-hex
+balance id. A code is resolved off the ledger — the relayer sponsors every Courier claim
+and is a claimant on every one, so Horizon already holds the index and nothing had to be
+stored. `?b=<balanceId>` is the full id when the caller has it (a link claim's fragment
+carries it), which makes the lookup a check instead; an id that does not match the code is
+ignored rather than trusted.
+
 <ResponseField name="state" type="'pending' | 'claimed' | 'reclaimed' | 'missing'">
   `pending` — the entry is still on the ledger. `claimed` — gone, and the claiming
-  operation's source was not the sender. `reclaimed` — gone, and it was. `missing` — gone,
+  operation's source was neither the account that opened it nor the relayer. `reclaimed` —
+  gone, and it was one of those two, which both mean the money went home. `missing` — gone,
   and no claim operation can be found for it.
 </ResponseField>
 <ResponseField name="network" type="'public' | 'testnet'" />
 <ResponseField name="amount" type="string">`"0"` once the entry is gone.</ResponseField>
-<ResponseField name="expiresAt" type="string | null">Read from the sender claimant's predicate.</ResponseField>
+<ResponseField name="expiresAt" type="string | null">Read from the sender's claimant predicate on the ledger.</ResponseField>
 <ResponseField name="claimTxHash" type="string">Present when resolved.</ResponseField>
 <ResponseField name="claimedBy" type="string">Present when resolved.</ResponseField>
 <ResponseField name="handle" type="string | null">
@@ -208,12 +259,21 @@ path with `?x=ok`, `?x=failed`, `?x=cancelled` or `?x=unavailable`.
 
 ## Return it to the sender
 
-<ParamField path="POST /api/claims/{balanceId}/reclaim" type="endpoint" />
+<ParamField path="POST /api/claims/{code}/reclaim" type="endpoint" />
 
-No body. Fails with `not_expired_yet` until the deadline passes, because the predicate on
-the sender's claimant is enforced by the ledger, not by this handler.
+No body. Open on purpose and harmless, because the destination is not in the request: it
+is the account that created the balance, read off the ledger. The only thing a stranger
+accomplishes by calling it is returning somebody's money to them a little sooner than the
+sweep would have.
+
+Fails with `not_expired_yet` until a day after the sender's own deadline, which is when
+the relayer's claimant becomes satisfiable — enforced by the ledger, not by this handler.
+In between, the money is the sender's to take back in their own wallet, which holds the
+claimant that can.
 
 <ResponseField name="txHash" type="string" />
+<ResponseField name="amount" type="string" />
+<ResponseField name="destination" type="string">The account it went back to.</ResponseField>
 
 ---
 
@@ -225,13 +285,13 @@ the sender's claimant is enforced by the ledger, not by this handler.
 authorization: Bearer <CRON_SECRET>
 ```
 
-Reclaims every expired claim. Answers **404** to a wrong token, a missing header, or an
-unconfigured secret, so a stranger cannot confirm the route exists. Comparison is
-constant-time.
+Returns every claim whose grace period has passed to the account that opened it. Answers
+**404** to a wrong token, a missing header, or an unconfigured secret, so a stranger cannot
+confirm the route exists. Comparison is constant-time.
 
 <ResponseField name="swept" type="number" />
 <ResponseField name="failed" type="number" />
-<ResponseField name="balances" type="string[]">The balance ids reclaimed.</ResponseField>
+<ResponseField name="balances" type="string[]">The balance ids returned.</ResponseField>
 
 It runs serially, one failure does not end the sweep, and it skips any balance whose
 expiry it cannot parse — a sweeper that guesses is a sweeper that takes a recipient's
@@ -253,9 +313,12 @@ money.
 | `not_found` | 404 | No such balance, or a link missing its fragment. |
 | `already_claimed` | 409 | Someone opened it first. |
 | `already_reclaimed` | 409 | It went back to the sender. |
-| `not_expired_yet` | 409 | A reclaim before the deadline. |
-| `rate_limited` | 429 / 503 | 429 for the per-address cap; 503 for the daily budget, or for no free account to source the transaction in time. |
-| `insufficient_funds` | 503 | The float floor would be breached. |
+| `not_expired_yet` | 409 | A return asked for before the relayer's claimant opens. |
+| `not_the_transaction` | 400 | The signed envelope is not the one Courier prepared. |
+| `wrong_network` | 400 | The wallet signed for the other network. |
+| `account_not_funded` | 400 | The connected wallet has no Stellar account yet. |
+| `rate_limited` | 429 / 503 | 429 for the per-address cap; 503 for no free account to source the transaction in time. |
+| `insufficient_funds` | 400 / 503 | 400 when the sender's wallet cannot cover it; 503 when the relayer's float floor would be breached. |
 | `server_misconfigured` | 503 | A missing or contradictory environment variable. Nothing was charged. |
 | `submit_unconfirmed` | 504 | The only code that does not claim nothing was moved, because it does not know. Resolve it by hash on the ledger. |
 | `network` | 400 / 500 / 502 / 503 | Horizon said something unexpected, or nothing at all. |

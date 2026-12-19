@@ -6,7 +6,7 @@ import type { CourierErrorCode } from "@/lib/codes";
  * One error shape for every route handler: a machine code the client switches
  * on, an HTTP status, and a sentence that is safe to show a stranger.
  *
- * `message` is rendered on the faucet page, so it must never contain a key, a
+ * `message` is rendered on screen, so it must never contain a key, a
  * secret, or a Horizon stack trace. Raw Horizon detail goes to `detail`, which
  * is logged on the server and dropped from the response.
  */

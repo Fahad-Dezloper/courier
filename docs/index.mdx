@@ -3,10 +3,10 @@ title: "Courier"
 description: "Send money as a link. Whoever opens it needs no wallet, no app and no account."
 ---
 
-Courier turns a payment into a link. You pick an amount, you get a link and a four-word
-passphrase, and you send both to whoever you like, however you like. The person who opens
-it has never used crypto, has no wallet, and does not install one. The money is theirs
-when they open it.
+Courier turns a payment into a link. You connect your own Stellar wallet, pick an amount,
+and get a link and a four-word passphrase to send to whoever you like, however you like.
+The person who opens it has never used crypto, has no wallet, and does not install one.
+The money is theirs when they open it.
 
 Or you address it to an **X handle** instead, and then only that account can collect it:
 they sign in with X and press one button. Either way, if nobody collects it, it comes back
@@ -23,7 +23,9 @@ to you when the window closes.
 
 ## What makes it different
 
-There is **no smart contract**, and Courier never holds the money. The value sits on the
+There is **no smart contract**, and Courier never holds the money — not the recipient's
+and not the sender's. The claim is created out of the sender's own account and signed in
+their own wallet; this server has no key that can spend it. The value then sits on the
 Stellar ledger as a claimable balance addressed to a key that only the link and the
 passphrase together can reconstruct. The recipient ends up holding a real Stellar account
 whose only signer is the account itself: Courier is not a signer on it and cannot move
@@ -39,16 +41,17 @@ what is in it.
     the fee is paid by the relayer.
   </Card>
   <Card title="Nothing is stranded" icon="rotate-left">
-    The sender is a second claimant behind a time condition, so an unopened link returns.
+    The sender's own wallet is a second claimant behind a time condition, and Courier a
+    third a day later, so an unopened link comes back either way.
   </Card>
 </CardGroup>
 
 ## What it is not
 
 <Warning>
-  Courier runs on Stellar **testnet** by default and is **not audited**. One environment
-  variable moves a deployment to the public network, and mainnet needs funded keys, so
-  that is a deliberate act by whoever runs it.
+  Courier runs on Stellar **mainnet** and is **not audited**. Real money, real
+  transactions. `STELLAR_NETWORK=testnet` is for local development and the end-to-end
+  proof, which run the same code against play money.
 </Warning>
 
 Two things the product does not do, named here so nobody has to read the source to find

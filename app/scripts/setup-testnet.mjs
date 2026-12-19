@@ -1,6 +1,11 @@
 /**
- * One-time local setup: create and friendbot-fund a relayer and a sender on
- * Stellar testnet, then write them into `app/.env`.
+ * One-time local setup for development: create and friendbot-fund a relayer
+ * and a test wallet on Stellar testnet, then write them into `app/.env`.
+ *
+ * The test wallet is not part of the product. Courier sends from the sender's
+ * own browser wallet and holds no key that can spend anybody's money; this one
+ * exists so `npm run e2e` can play the part of that wallet and sign a prepared
+ * transaction without a browser.
  *
  * Run it with `npm run setup:testnet`. It never overwrites an existing .env —
  * delete the file yourself if you mean to rotate the keys, so a stray run
@@ -9,9 +14,9 @@
  * Secrets are printed nowhere. Public keys are, because they are public and
  * you will want them to check the float on stellar.expert.
  *
- * Friendbot is testnet-only. On mainnet both accounts have to be funded and
- * key-managed for real, and the relayer in particular is a hot wallet whose
- * key signs every redemption.
+ * Friendbot is testnet-only. On mainnet the relayer has to be funded and
+ * key-managed for real: it is a hot wallet whose key signs every redemption
+ * and sponsors every reserve.
  */
 
 import { existsSync, writeFileSync } from "node:fs";
@@ -49,10 +54,10 @@ async function main() {
 
   console.log("Creating testnet accounts…");
   const relayer = Keypair.random();
-  const sender = Keypair.random();
+  const wallet = Keypair.random();
 
   await fund(relayer, "relayer");
-  await fund(sender, "sender");
+  await fund(wallet, "wallet");
 
   const lines = [
     "# Written by `npm run setup:testnet`. TESTNET KEYS ONLY.",
@@ -65,8 +70,8 @@ async function main() {
     "# Signs every redemption and sponsors every recipient reserve.",
     `STELLAR_RELAYER_SECRET=${relayer.secret()}`,
     "",
-    "# Holds the float that is sent, and is the reclaim destination.",
-    `STELLAR_SENDER_SECRET=${sender.secret()}`,
+    "# Stands in for a browser wallet in `npm run e2e`. Not read by the app.",
+    `COURIER_E2E_WALLET_SECRET=${wallet.secret()}`,
     "",
     "COURIER_MAX_SEND_XLM=100",
     "COURIER_MIN_FLOAT_XLM=25",

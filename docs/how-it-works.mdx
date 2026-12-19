@@ -10,24 +10,46 @@ since 2020 do the whole job.
 | --- | --- |
 | **Claimable balances** ([CAP-23](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0023.md)) | Value can be addressed to a public key that does not exist on the ledger yet. The recipient's account is only checked when they claim. |
 | **Sponsored reserves** ([CAP-33](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0033.md)) | Their account is created with a starting balance of **zero**, its reserve paid by the relayer. |
-| **Claim predicates** | The sender is a second claimant behind a time condition, so an unopened link is reclaimable the moment the window closes. |
+| **Claim predicates** | The sender's own wallet is a second claimant behind a time condition, and Courier a third a day later, so an unopened link comes back whether or not the sender returns for it. |
 
 On Ethereum this is an escrow contract you write, deploy and audit. On Solana you cannot
 send to someone at all until a rent-funded token account exists.
 
 ## Sending
 
-One operation, sourced by the sender, with two claimants:
+The money is the sender's own and leaves their own account, so the transaction is sourced
+by their wallet and signed there. Courier's part is the sponsorship, which is why its one
+operation comes first:
 
 ```
-CreateClaimableBalance(XLM, amount, claimants)   source: sender
+1. BeginSponsoringFutureReserves(sponsoredId: sender)  source: relayer
+2. CreateClaimableBalance(XLM, amount, claimants)      source: sender
+3. EndSponsoringFutureReserves()                       source: sender
 
   claimant 1  recipient   predicate: unconditional
   claimant 2  sender      predicate: NOT(BEFORE_ABSOLUTE_TIME(deadline))
+  claimant 3  relayer     predicate: NOT(BEFORE_ABSOLUTE_TIME(deadline + 24h))
 ```
 
-The recipient can claim at any time. The sender can claim only *after* the deadline. The
-ledger itself enforces which of those is true right now; no server decides it.
+The sender is debited the amount and about 0.00003 XLM of fee. Not the reserve: a
+claimable balance with three claimants locks 1.5 XLM while it is outstanding, and the
+sandwich above makes that the relayer's to pay and the relayer's to get back.
+
+The recipient can claim at any time. The sender can claim only *after* the deadline, from
+their own wallet, with no help from Courier. Courier can claim only a day after that, and
+when it does it pays the whole amount straight back to the account that opened the claim —
+read off the ledger, not off the request. The ledger enforces which of those three is true
+right now; no server decides it.
+
+### Two calls, because a human signs in between
+
+`POST /api/claims` builds that transaction and hands it back **unsigned**. The wallet signs
+it. `POST /api/claims/submit` takes it back, and before the relayer adds the signature that
+commits its reserve it reads the envelope operation by operation: three operations in that
+order, the sponsorship aimed at the transaction's own source, native XLM within the cap,
+the three claimants with the deadlines the server chose, a memo that is absent or a handle
+label, and time bounds that do not outlive the attempt. Anything else is refused rather
+than signed. Nothing is stored between the two calls, so there is no record to replay.
 
 ## Claiming
 
@@ -79,13 +101,19 @@ claimant list before anything is submitted, so guessing never costs a fee.
 
 ## The deadline, and who enforces it
 
-The sender's claimant is time-locked; the recipient's is not. So "unclaimed money comes
-back" was only ever true in the sense that the sender *could* take it back — and a link
-that leaked stayed spendable indefinitely, because nothing ever took it back.
+The recipient's claimant has no time condition on it, so a link that leaked stayed
+spendable for as long as nobody took the money back. "Unclaimed money comes back" was only
+ever true in the sense that the sender *could* come back for it.
 
-The scheduled [sweep](/self-host#the-sweep) is what turns the deadline into a real
-deadline. It reclaims every expired balance, and it skips any balance whose expiry it
-cannot parse, because a sweeper that guesses is a sweeper that takes a recipient's money.
+Two things make it true without them. Their own claimant opens at the deadline and any
+Stellar wallet can use it. The relayer's opens a day later, and the scheduled
+[sweep](/self-host#the-sweep) uses it: it claims every balance whose grace period has
+passed and pays the amount straight back to the account that opened it. It skips any
+balance whose expiry it cannot parse, because a sweeper that guesses is a sweeper that
+takes a recipient's money.
+
+The order matters. The sender gets first refusal on their own money for a full day before
+Courier will touch it, and Courier's claimant can only ever send it to them.
 
 ## When the network has a bad minute
 

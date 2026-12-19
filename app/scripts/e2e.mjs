@@ -6,9 +6,11 @@
  *
  * It drives the product's own HTTP API — the same calls the browser makes —
  * and checks every claim against raw Horizon rather than against the API's own
- * answers. Nine phases:
+ * answers. The send is the real two-step now: the server prepares an unsigned
+ * transaction, a test wallet signs it (scripts/testwallet.mjs, standing in for
+ * the browser extension), and the server co-signs and submits. Nine phases:
  *
- *   2  create a claim, confirm the balance exists on the ledger
+ *   1  send from the test wallet, confirm the balance exists on the ledger
  *   3  confirm the recipient account does NOT exist yet (404 from Horizon)
  *   4  wrong passphrase is refused, with no transaction submitted
  *   5  a truncated link (no fragment) is refused
@@ -16,13 +18,17 @@
  *      sourced from the relayer and the recipient whoever sourced the envelope
  *   7  the recipient now exists and holds the money
  *   8  claiming again is refused as already_claimed
- *   9  the daily budget holds, and the reclaim path works end to end
+ *   8  claiming again is refused
+ *   9  the sender takes an expired claim back from their own wallet
  *
  * Every transaction hash it prints is real and openable on
  * https://stellar.expert/explorer/testnet/
  */
 
+import { reclaimWithWallet, send, wallet } from "./testwallet.mjs";
+
 const BASE = process.env.COURIER_BASE ?? "http://localhost:3300";
+const PASSPHRASE = "Test SDF Network ; September 2015";
 const HORIZON = process.env.STELLAR_HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 
 const hashes = [];
@@ -78,16 +84,45 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   log(`\nCourier end-to-end  →  ${BASE}  /  ${HORIZON}\n`);
 
-  // ── 2. create ────────────────────────────────────────────────────────────
-  log("\n1. create a claim through the app");
-  const created = await api("/api/claims", {
-    method: "POST",
-    body: { amount: 4.5, expiresInHours: 24 },
-  });
-  if (!assert(created.status === 200, "POST /api/claims answers 200", JSON.stringify(created.body))) {
+  // ── 1. send, out of the sender's own wallet ─────────────────────────────
+  log("\n1. send a claim from the test wallet");
+  const walletKey = wallet().publicKey();
+  log(`        wallet      ${walletKey}`);
+
+  const beforeSend = await horizon(`/accounts/${walletKey}`);
+  const balanceBefore = Number(
+    (beforeSend.body?.balances ?? []).find((b) => b.asset_type === "native")?.balance ??
+      "0",
+  );
+  if (!assert(beforeSend.status === 200, "the test wallet exists on the ledger", String(beforeSend.status))) {
+    log("        fund it with friendbot, or run `npm run setup:testnet`");
     return;
   }
-  const { balanceId, linkKey, passphrase, txHash, recipientPublicKey } = created.body;
+
+  const { prepared, sent } = await send(api, { amount: 4.5, expiresInHours: 24 });
+  if (!assert(prepared.status === 200, "POST /api/claims prepares a transaction", JSON.stringify(prepared.body))) {
+    return;
+  }
+  assert(
+    typeof prepared.body.xdr === "string" && prepared.body.xdr.length > 100,
+    "it answers with an unsigned envelope, not a balance id",
+  );
+  assert(
+    prepared.body.networkPassphrase === PASSPHRASE,
+    "the envelope is bound to this network",
+    prepared.body.networkPassphrase,
+  );
+  if (!assert(sent.status === 200, "POST /api/claims/submit answers 200", JSON.stringify(sent.body))) {
+    return;
+  }
+  const { balanceId, txHash, recipientPublicKey, code } = sent.body;
+  const { linkKey, passphrase } = prepared.body;
+
+  assert(
+    typeof code === "string" && code.length === 8 && balanceId.slice(8, 16) === code,
+    "the short code is eight characters of the balance id",
+    code,
+  );
   hashes.push(["create", txHash]);
   log(`        balanceId   ${balanceId}`);
   log(`        create tx   ${txHash}`);
@@ -105,8 +140,29 @@ async function main() {
   );
   assert((linkKey ?? "").length === 43, "link key is 43 base64url characters");
 
+  // The money left the sender's own account, and only the amount plus the fee.
+  const afterSend = await horizon(`/accounts/${walletKey}`);
+  const balanceAfter = Number(
+    (afterSend.body?.balances ?? []).find((b) => b.asset_type === "native")?.balance ?? "0",
+  );
+  const moved = balanceBefore - balanceAfter;
+  assert(
+    moved > 4.5 && moved < 4.6,
+    "the sender's wallet is down the amount plus a fee, and nothing more",
+    `${moved.toFixed(7)} XLM`,
+  );
+  // The reserve shows up on the balance entry itself rather than on either
+  // account: a claimable balance is not a subentry of the sender's account.
+  // The arithmetic above is the other half of this — a sender who had paid the
+  // reserve would be down 1.5 XLM more.
+
   const onLedger = await horizon(`/claimable_balances/${balanceId}`);
   assert(onLedger.status === 200, "the claimable balance is on the ledger");
+  assert(
+    Boolean(onLedger.body?.sponsor) && onLedger.body?.sponsor !== walletKey,
+    "its reserve is sponsored by Courier, not by the sender",
+    onLedger.body?.sponsor,
+  );
   assert(onLedger.body?.amount === "4.5000000", "the ledger holds 4.5 XLM", onLedger.body?.amount);
   assert(onLedger.body?.asset === "native", "the asset is native XLM", onLedger.body?.asset);
   const claimants = (onLedger.body?.claimants ?? []).map((c) => c.destination);
@@ -114,7 +170,12 @@ async function main() {
     claimants.includes(recipientPublicKey),
     "the derived key is an unconditional claimant",
   );
-  assert(claimants.length === 2, "there is a second claimant (the reclaim path)");
+  assert(
+    claimants.length === 3,
+    "three claimants: the recipient, the sender, and Courier's return path",
+    String(claimants.length),
+  );
+  assert(claimants.includes(walletKey), "the sender's own wallet is a claimant");
 
   // ── 3. the recipient does not exist yet ─────────────────────────────────
   log("\n2. the recipient account before the claim");
@@ -227,6 +288,12 @@ async function main() {
 
   const status = await api(`/api/claims/${balanceId}`);
   assert(status.body?.state === "claimed", "the app reports state=claimed", status.body?.state);
+  const byCode = await api(`/api/claims/${code}`);
+  assert(
+    byCode.status === 200 && byCode.body?.state === "claimed",
+    "the eight-character code resolves to the same claim",
+    JSON.stringify(byCode.body?.state),
+  );
 
   // ── 8. claiming twice ───────────────────────────────────────────────────
   log("\n7. claiming the same link again");
@@ -237,36 +304,51 @@ async function main() {
   assert(again.status === 409, "refused with 409", String(again.status));
   assert(again.body?.error === "already_claimed", "code is already_claimed", again.body?.error);
 
-  // ── 8. reclaim ─────────────────────────────────────────────────────────
-  log("\n8. reclaim");
-  const short = await api("/api/claims", {
-    method: "POST",
-    body: { amount: 1, expiresInHours: 30 / 3600 },
-  });
-  if (!assert(short.status === 200, "created a 30-second claim", JSON.stringify(short.body))) {
+  // ── 9. the sender takes it back ─────────────────────────────────────────
+  log("\n8. an expired claim goes back to the sender");
+  const short = await send(api, { amount: 1, expiresInHours: 30 / 3600 });
+  if (!assert(short.sent?.status === 200, "sent a 30-second claim", JSON.stringify(short.sent?.body ?? short.prepared.body))) {
     return;
   }
-  hashes.push(["create (30s)", short.body.txHash]);
-  log(`        create tx   ${short.body.txHash}`);
+  const shortId = short.sent.body.balanceId;
+  hashes.push(["send (30s)", short.sent.body.txHash]);
+  log(`        send tx     ${short.sent.body.txHash}`);
 
-  const early = await api(`/api/claims/${short.body.balanceId}/reclaim`, { method: "POST" });
-  assert(early.status === 409, "reclaim before the deadline is refused", String(early.status));
+  // Courier's own return path is the relayer's claimant, a day after the
+  // sender's. Asking for it early is refused, and that refusal is the proof
+  // that the operator cannot take a claim out from under either of them.
+  const early = await api(`/api/claims/${shortId}/reclaim`, { method: "POST" });
+  assert(early.status === 409, "Courier refuses to return it early", String(early.status));
   assert(early.body?.error === "not_expired_yet", "code is not_expired_yet", early.body?.error);
 
   // Deadlines are evaluated against ledger close time, not wall clock, so
   // wait past it with slack.
-  log("        waiting 50s for the deadline to pass…");
+  log("        waiting 50s for the sender's deadline to pass…");
   await sleep(50_000);
 
-  const back = await api(`/api/claims/${short.body.balanceId}/reclaim`, { method: "POST" });
-  if (assert(back.status === 200, "reclaim after the deadline succeeds", JSON.stringify(back.body))) {
-    hashes.push(["reclaim", back.body.txHash]);
-    log(`        reclaim tx  ${back.body.txHash}`);
-    const resolved = await api(`/api/claims/${short.body.balanceId}`);
+  // The sender's claimant is on the ledger, so their own wallet can use it
+  // without Courier being involved at all. That is the whole point of it.
+  try {
+    const back = await reclaimWithWallet({
+      balanceId: shortId,
+      horizonUrl: HORIZON,
+      passphrase: PASSPHRASE,
+    });
+    ok("the sender's own wallet claims it back", back.hash);
+    hashes.push(["sender reclaim", back.hash]);
+
+    const resolved = await api(`/api/claims/${shortId}`);
     assert(
       resolved.body?.state === "reclaimed",
       "the app reports state=reclaimed, not claimed",
       resolved.body?.state,
+    );
+  } catch (err) {
+    bad(
+      "the sender's own wallet claims it back",
+      err?.response?.data?.extras?.result_codes
+        ? JSON.stringify(err.response.data.extras.result_codes)
+        : String(err?.message ?? err),
     );
   }
 

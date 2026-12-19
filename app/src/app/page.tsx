@@ -10,7 +10,9 @@ import {
 } from "react";
 import Image from "next/image";
 import CopyRow from "@/components/CopyRow";
+import WalletBar, { type Connected } from "@/components/WalletBar";
 import Numpad, { applyKey, clean, type PadKey } from "@/components/Numpad";
+import { WalletError } from "@/lib/wallet";
 import {
   CourierError,
   createClaim,
@@ -40,6 +42,11 @@ const TABS: { id: Tab; label: string }[] = [
 
 export default function SendPage() {
   const [tab, setTab] = useState<Tab>("link");
+  /* The wallet the money leaves. Null until one is connected, and nothing can
+     be sent while it is null: Courier holds no float to send from. */
+  const [wallet, setWallet] = useState<Connected | null>(null);
+  const [balanceKey, setBalanceKey] = useState(0);
+  const [connectKey, setConnectKey] = useState(0);
   const [handle, setHandle] = useState("");
   const [amount, setAmount] = useState("");
   const [expiresInHours, setExpiresInHours] = useState(72);
@@ -70,6 +77,11 @@ export default function SendPage() {
 
   const numeric = useMemo(() => Number.parseFloat(amount), [amount]);
   const valid = Number.isFinite(numeric) && numeric > 0;
+  /* More than this wallet can send is caught here rather than at the server,
+     because the server's refusal arrives after the sender has already pressed
+     send and waited for a round trip. */
+  const overBalance =
+    wallet !== null && valid && wallet.exists && numeric > wallet.sendableXlm;
 
   /* The $ sits next to the digits, not at a fixed offset, so the input is
      measured against a hidden mirror of its own text. */
@@ -113,6 +125,20 @@ export default function SendPage() {
 
   const onSend = useCallback(async () => {
     if (!valid || sending) return;
+    if (!wallet) {
+      setError("Connect a wallet first. The money leaves your own account.");
+      return;
+    }
+    if (!wallet.exists) {
+      setError(
+        "This wallet has no Stellar account yet. Put a little XLM in it and try again.",
+      );
+      return;
+    }
+    if (overBalance) {
+      setError("That is more than this wallet can send.");
+      return;
+    }
     if (tab === "x" && handle.trim() === "") {
       setError("Type the X handle this is for.");
       return;
@@ -125,27 +151,42 @@ export default function SendPage() {
           amount: numeric,
           expiresInHours,
           handle,
+          wallet: wallet.id,
+          address: wallet.address,
         });
         setSentToHandle(result);
         setCreatedAmount(numeric);
         return;
       }
-      const result = await createClaim({ amount: numeric, expiresInHours });
+      const result = await createClaim({
+        amount: numeric,
+        expiresInHours,
+        wallet: wallet.id,
+        address: wallet.address,
+      });
       setCreated(result);
       setCreatedAmount(numeric);
     } catch (e) {
       // The engine's refusals are written in sentences a stranger can read
       // (the float is empty, the cap is reached, the amount is too large), so
       // they are shown as they are rather than flattened into one message.
+      // Three kinds of refusal reach here and all three are already written
+      // as sentences: the engine's (the cap, the float, the amount), the
+      // wallet's (cancelled, locked, not allowed), and the server's refusal to
+      // co-sign an envelope it did not build.
       setError(
-        e instanceof CourierError && e.message && e.message !== e.code
+        (e instanceof CourierError || e instanceof WalletError) &&
+          e.message &&
+          e.message !== (e as CourierError).code
           ? e.message
-          : "That did not go through. Nothing left your balance. Try again.",
+          : "That did not go through. Nothing left your wallet. Try again.",
       );
     } finally {
       setSending(false);
+      // The balance moved, whether or not the send landed. Re-read it.
+      setBalanceKey((k) => k + 1);
     }
-  }, [tab, handle, valid, sending, numeric, expiresInHours]);
+  }, [tab, handle, valid, sending, numeric, expiresInHours, wallet, overBalance]);
 
   /* The pad is the primary way in, but this also runs on a desktop, so the
      hardware keyboard has to reach the amount even when the focus is sitting
@@ -383,6 +424,16 @@ export default function SendPage() {
           ) : (
             /* ── compose ────────────────────────────────────── */
             <>
+              {/* Which wallet, and what it can send. First, because nothing
+                  below it means anything until there is an account to send
+                  from. */}
+              <WalletBar
+                value={wallet}
+                onChange={setWallet}
+                refreshKey={balanceKey}
+                openKey={connectKey}
+              />
+
               {/* tabs, top left of the box */}
               <div className="tabs" role="tablist" aria-label="How to send">
                 {TABS.map((t) => (
@@ -525,24 +576,34 @@ export default function SendPage() {
               <button
                 className="btn btn-primary send-go"
                 disabled={
-                  !valid ||
+                  // Not disabled when no wallet is connected: there the button
+                  // opens the picker, which is the next thing to do rather
+                  // than a thing to refuse.
+                  (wallet !== null && !valid) ||
                   sending ||
+                  overBalance ||
                   (tab === "x" && (handle.trim() === "" || xReady === false))
                 }
-                onClick={onSend}
+                onClick={wallet ? onSend : () => setConnectKey((k) => k + 1)}
               >
                 {sending ? (
                   <>
                     <span className="spinner" />
                     {tab === "x" ? "Sending" : "Making the link"}
                   </>
+                ) : !wallet ? (
+                  /* Not a refusal: the next thing to do, said on the button
+                     that is already where their hand is. */
+                  <>Connect a wallet</>
+                ) : overBalance ? (
+                  <>More than this wallet can send</>
                 ) : tab === "x" ? (
                   /* There is no link on this path, so the button cannot say it
                      is making one. It says where the money is going, which is
                      the one thing worth confirming before it goes. */
                   <>Send to @{handle.trim().replace(/^@/, "") || "them"}</>
                 ) : (
-                  <>Get started</>
+                  <>Send</>
                 )}
               </button>
             </>

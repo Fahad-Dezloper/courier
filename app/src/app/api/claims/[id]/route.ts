@@ -1,4 +1,5 @@
-import { getClaimStatus, memoOf } from "@/server/stellar";
+import { ApiError } from "@/server/errors";
+import { balanceIdFrom, getClaimStatus, memoOf } from "@/server/stellar";
 import { fail, ok } from "@/server/respond";
 import { handleFromMemo } from "@/server/xhandle";
 
@@ -18,11 +19,26 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { id } = await ctx.params;
+    const { id: given } = await ctx.params;
+
+    // A link carries eight characters now rather than the whole balance id.
+    // `?b=` is the full id when the caller has it — a link claim's fragment
+    // does — which makes this a check rather than a lookup. See
+    // server/stellar.ts#balanceIdFrom.
+    const hint = new URL(req.url).searchParams.get("b");
+    const id = await balanceIdFrom(given, hint);
+    if (!id) {
+      throw new ApiError(
+        "not_found",
+        "This link does not lead anywhere. It may have been collected already.",
+        404,
+      );
+    }
+
     const status = await getClaimStatus({ balanceId: id });
 
     // Only while it is still outstanding, and only to put a name on the

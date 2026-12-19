@@ -6,10 +6,16 @@ description: "Send a link, open it as the recipient, and run the whole product o
 ## Send one
 
 <Steps>
+  <Step title="Connect your wallet">
+    Open [courier.cash](https://www.courier.cash) and connect a Stellar wallet —
+    Freighter, Lobstr or Albedo. The money leaves your own account, so the screen shows
+    what that account can send before you type anything. Courier holds no float and no key
+    of yours.
+  </Step>
   <Step title="Pick an amount">
-    Open [courier.cash](https://www.courier.cash), type an amount, and choose how long the
-    link stays open: 24 hours, 3 days or 7 days. That window is the deadline after which
-    the money comes back to the sender.
+    Type an amount and choose how long the link stays open: 24 hours, 3 days or 7 days.
+    That window is the deadline after which the money comes back to you. Your wallet asks
+    you to confirm; nothing moves until you do.
   </Step>
   <Step title="Get the link and the passphrase">
     The send returns two strings: a claim link, and a four-word passphrase. They are
@@ -44,8 +50,10 @@ description: "Send a link, open it as the recipient, and run the whole product o
     npm run setup:testnet
     ```
 
-    `setup:testnet` creates a relayer and a sender, funds both from friendbot, and writes
-    `.env` for you. It prints public keys only.
+    `setup:testnet` creates a relayer and a test wallet, funds both from friendbot, and
+    writes `.env` for you. It prints public keys only. The test wallet is not part of the
+    product — it stands in for a browser extension so `npm run e2e` can sign a prepared
+    transaction without one.
   </Step>
   <Step title="Start it">
     ```bash
@@ -72,14 +80,14 @@ description: "Send a link, open it as the recipient, and run the whole product o
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Dev server on port 3300 |
-| `npm run setup:testnet` | Mints and funds a testnet relayer and sender, writes `.env` |
+| `npm run setup:testnet` | Mints and funds a testnet relayer and test wallet, writes `.env` |
 | `npm run setup:channels` | Mints eight fee-paying channel accounts (optional, see below) |
 | `npm run setup:x` | Prints what to register at X, and generates the two secrets it needs |
-| `npm run float` | What the relayer and sender can actually spend right now |
+| `npm run float` | What the relayer and its channels can actually spend right now |
 | `npm run e2e` | End-to-end proof against the running server and testnet |
 | `npm run e2e:x` | The same, for the X handle path |
 | `npm test` | Unit tests, no network |
-| `npm run sweep` | Reclaims every expired claim through the cron endpoint |
+| `npm run sweep` | Returns every expired claim to its sender, through the cron endpoint |
 
 <Tip>
   Channels are the throughput lever. Stellar accepts one transaction per account per

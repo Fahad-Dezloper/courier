@@ -5,20 +5,21 @@ import "server-only";
  * RATE LIMITING
  * ───────────────────────────────────────────────────────────────────────────
  *
- * /api/faucet and /api/claims both spend XLM out of a funded account with no
- * authentication in front of them. An uncapped endpoint like that is drained
- * within hours, testnet or not, because draining it is free sport.
+ * The send endpoint has no authentication in front of it. It no longer spends
+ * a float — the money is the sender's own, out of their own wallet — but it
+ * does ask the relayer to sponsor a reserve for every claim opened and to pay
+ * a fee for every one collected, and an uncapped endpoint that commits the
+ * operator's reserves is drained the same way an uncapped faucet was.
  *
- * Three independent caps, strongest last:
+ * Two caps now, strongest last:
  *
  *   1. per IP, rolling window        stops one person looping a script
- *   2. global, rolling 24 hours      bounds the daily burn
- *   3. the float floor in config.ts  the only cap that cannot be evaded
+ *   2. the float floor in config.ts  the only cap that cannot be evaded
  *
  * Honest limitation, stated here rather than buried in a README: this store is
  * a `Map` in the module scope. On Vercel that is per serverless instance and
  * dies with it, so a determined caller spread across many cold starts gets
- * more than `limit`. It is a speed bump, not a gate. Cap (3) is the real
+ * more than `limit`. It is a speed bump, not a gate. Cap (2) is the real
  * gate, and for anything beyond a demo this wants a shared store —
  * Vercel KV or Upstash Redis — behind the same `reserve()` signature. The
  * signature is the whole point of this file being separate.

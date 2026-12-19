@@ -46,4 +46,15 @@ export type CourierErrorCode =
   | "x_not_configured"
   /** Below the floor a handle send has to clear to open an account the
    *  recipient alone holds. See MIN_HANDLE_SEND_XLM in server/config.ts. */
-  | "amount_too_small";
+  | "amount_too_small"
+  // added when sending moved to the sender's own wallet
+  /** The connected wallet has an address but no Stellar account: nobody has
+   *  ever put XLM in it, so the ledger does not hold it yet. Not an error on
+   *  Courier's side, and the fix is the recipient's own: fund the account. */
+  | "account_not_funded"
+  /** The signed transaction handed back is not the one Courier prepared. The
+   *  server refuses to add its signature rather than sponsoring whatever the
+   *  caller substituted. */
+  | "not_the_transaction"
+  /** The wallet signed, but for the other network. */
+  | "wrong_network";

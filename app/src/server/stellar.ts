@@ -14,25 +14,23 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 
-import { ApiError } from "./errors";
+import { ApiError } from "./errors.ts";
 import {
-  DAILY_BUDGET_XLM,
   FEE_CAP_PER_OP,
   FEE_PER_OP,
   HORIZON_TIMEOUT_MS,
   HORIZON_URL,
-  MIN_SENDER_FLOAT_XLM,
+  MAX_SEND_XLM,
   NETWORK,
   NETWORK_PASSPHRASE,
   type StellarNetwork,
   SEQUENCE_WAIT_MS,
   SUBMIT_ATTEMPTS,
   relayerKeypair,
-  senderKeypair,
-} from "./config";
-import { backoffMs, nextFee, readFailure, verdict } from "./retry";
-import { acquire, queueDepth, type Lease } from "./sequence";
-import { takeChannel } from "./channels";
+} from "./config.ts";
+import { backoffMs, nextFee, readFailure, verdict, verdictFor } from "./retry.ts";
+import { acquire, queueDepth, type Lease } from "./sequence.ts";
+import { takeChannel } from "./channels.ts";
 
 /**
  * ───────────────────────────────────────────────────────────────────────────
@@ -595,143 +593,6 @@ export type CreatedClaim = {
   amount: string;
 };
 
-/**
- * Lock `amount` XLM into a claimable balance with two claimants:
- *
- *   recipient (the derived split-key account)  UNCONDITIONAL
- *   sender                                     NOT(BEFORE_ABSOLUTE_TIME(deadline))
- *
- * The second claimant is not optional. Without it, a link nobody opens
- * destroys the money permanently — there is no other route back.
- */
-export async function createClaim({
-  amountXlm,
-  expiresInHours,
-  recipientPublicKey,
-  memo,
-}: {
-  amountXlm: number | string;
-  expiresInHours: number;
-  recipientPublicKey: string;
-  /**
-   * A text memo on the creating transaction, 28 bytes at most.
-   *
-   * Used by handle sends to label a claim `x|alice`, so the claim screen can
-   * say whose money it is. It is a label and not a credential: what authorises
-   * a claim is holding a key that appears in the balance's claimant list, and
-   * no memo can put one there.
-   */
-  memo?: string;
-}): Promise<CreatedClaim> {
-  await assertNetwork();
-  const value = formatAmount(amountXlm);
-  const sender = senderKeypair();
-
-  // One read, two jobs: the float check below and the sequence number the
-  // envelope is built on. They used to be two separate loads of the same
-  // account.
-  const account = await server()
-    .loadAccount(sender.publicKey())
-    .catch((err: unknown) => {
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      if (status === 404) return null;
-      throw translate(err, "createClaim: loadAccount(sender)");
-    });
-
-  if (!account) {
-    throw new ApiError(
-      "server_misconfigured",
-      "The Courier sending account does not exist on this network.",
-      503,
-      `sender ${sender.publicKey()} missing on ${HORIZON_URL()}`,
-    );
-  }
-  const float = floatOf(account);
-  // Two floors. The first is arithmetic: the claim itself plus the reserve it
-  // locks while it is outstanding. The second is policy: stop spending at all
-  // once the float is low, so the last of it is not scattered across links
-  // that the relayer then cannot afford to redeem.
-  const needed = Number(value) + CLAIM_LOCK_XLM;
-  if (float.spendableXlm < needed || float.spendableXlm < MIN_SENDER_FLOAT_XLM()) {
-    throw new ApiError(
-      "insufficient_funds",
-      "The Courier float cannot cover that right now. Nothing was charged.",
-      503,
-      `spendable ${float.spendableXlm} < max(${needed}, floor ${MIN_SENDER_FLOAT_XLM()})`,
-    );
-  }
-
-  // The third floor, and the only one a caller cannot get around: what this
-  // account has already sent today, read off the ledger. The per-IP limit
-  // above it is a speed bump — it lives in memory, dies with the instance, and
-  // a home IPv6 connection owns more addresses than it can count. This one is
-  // arithmetic on public history, so scaling out does not raise it.
-  const budget = DAILY_BUDGET_XLM();
-  const spent = await spentTodayXLM(sender.publicKey());
-  if (spent + Number(value) > budget) {
-    throw new ApiError(
-      "rate_limited",
-      "Courier has sent as much as it sends in a day. Nothing was charged. Try again tomorrow.",
-      503,
-      `daily budget: ${spent} + ${value} > ${budget} XLM`,
-    );
-  }
-
-  const deadline =
-    Math.floor(Date.now() / 1000) + Math.round(expiresInHours * 3600);
-
-  const claimants = [
-    new Claimant(recipientPublicKey, Claimant.predicateUnconditional()),
-    new Claimant(
-      sender.publicKey(),
-      Claimant.predicateNot(Claimant.predicateBeforeAbsoluteTime(String(deadline))),
-    ),
-  ];
-
-  const res = await send({
-    context: "createClaim",
-    sourceKey: sender.publicKey(),
-    account,
-    prepare: (source, feePerOp) => {
-      const builder = new TransactionBuilder(source, {
-        fee: feePerOp,
-        networkPassphrase: NETWORK_PASSPHRASE(),
-      })
-        .addOperation(
-          Operation.createClaimableBalance({
-            asset: Asset.native(),
-            amount: value,
-            claimants,
-            // Explicit, because the envelope's source is a channel account
-            // when one is configured. The money leaves the sender either way.
-            source: sender.publicKey(),
-          }),
-        )
-        .setTimeout(TX_TIMEOUT_SECONDS);
-
-      if (memo) builder.addMemo(Memo.text(memo));
-
-      const tx = builder.build();
-      tx.sign(sender);
-      return tx;
-    },
-  });
-
-  // The balance id is derived from the creating transaction, so it cannot be
-  // known before submission — it has to be parsed back out of the result XDR.
-  const result = xdr.TransactionResult.fromXDR(res.result_xdr, "base64");
-  const balanceId = getClaimableBalanceIdFromResult(result, 0);
-
-  return {
-    balanceId,
-    recipientPublicKey,
-    txHash: res.hash,
-    expiresAt: new Date(deadline * 1000).toISOString(),
-    feeChargedStroops: res.feeChargedStroops,
-    amount: value,
-  };
-}
-
 // ── 2. claim — the hard part ───────────────────────────────────────────────
 
 export type ClaimedFunds = {
@@ -1187,36 +1048,75 @@ async function closeHandleAccount(
   }
 }
 
-// ── 3. reclaim ─────────────────────────────────────────────────────────────
+// ── 3. returning an unclaimed balance ─────────────────────────────────────
 
 /**
- * The sender pulls the money back. Only succeeds once the deadline predicate
- * on the sender's claimant has become satisfiable, and "once" means by ledger
- * close time rather than wall clock, so a reclaim submitted on the second can
- * still be refused with `op_cannot_claim`.
+ * Send an unclaimed balance back to whoever opened it.
+ *
+ * This used to be "the sender reclaims", signed with a key this server held.
+ * The sender's key is in their own wallet now, so the shape changed: the
+ * relayer is the *third* claimant on every claim, satisfiable a day after the
+ * sender's own deadline, and this function is that claimant being used. It
+ * claims the balance and pays the whole amount to the account that created
+ * it, in one transaction.
+ *
+ * Two consequences worth stating plainly:
+ *
+ *   * it needs no authentication, because there is nowhere else the money can
+ *     go. The destination is read off the ledger — the source of the
+ *     operation that created the balance — not off the request.
+ *   * between their deadline and the relayer's, the money is the sender's to
+ *     take back in their own wallet, which holds the claimant that can. A
+ *     claim whose window has closed but whose grace period has not is refused
+ *     here, and that refusal is the honest answer rather than a failure.
+ *
+ * It is atomic: if the payment cannot be made, the claim does not happen
+ * either, and the balance stays where it is for the next attempt.
  */
-export async function reclaim({ balanceId }: { balanceId: string }): Promise<{
+export async function returnToSender({ balanceId }: { balanceId: string }): Promise<{
   txHash: string;
   feeChargedStroops: string;
+  amount: string;
+  destination: string;
 }> {
   await assertNetwork();
-  const sender = senderKeypair();
+  const relayer = relayerKeypair();
 
   const balance = await loadBalance(balanceId);
-  const expiresAt = expiryOf(balance, sender.publicKey());
-  if (expiresAt && Date.parse(expiresAt) > Date.now()) {
-    // The reference engine notes that it burns a fee to learn this. Reading
-    // the predicate first is cheaper.
+  const dueAt = expiryOf(balance, relayer.publicKey());
+  if (!dueAt) {
+    throw new ApiError(
+      "bad_request",
+      "Courier cannot return this one. It was not opened through Courier.",
+      400,
+      `returnToSender: no relayer claimant on ${balanceId}`,
+    );
+  }
+  if (Date.parse(dueAt) > Date.now()) {
     throw new ApiError(
       "not_expired_yet",
-      "This link has not expired yet, so the money is still the recipient's to collect.",
+      "This has not come back to Courier yet. Until it does it is the sender's to take back from their own wallet.",
       409,
     );
   }
 
+  // Where it goes: the account that created the balance, read off the ledger.
+  const { created } = await readHistory(balanceId);
+  const destination = created?.source_account;
+  if (!destination) {
+    throw new ApiError(
+      "network",
+      "Courier could not read who opened this claim, so it will not move it.",
+      502,
+      `returnToSender: no create operation for ${balanceId}`,
+    );
+  }
+
+  const amount = formatAmount((balance as { amount?: string }).amount ?? "0");
+
   const res = await send({
-    context: "reclaim",
-    sourceKey: sender.publicKey(),
+    context: "returnToSender",
+    sourceKey: relayer.publicKey(),
     prepare: (source, feePerOp) => {
       const tx = new TransactionBuilder(source, {
         fee: feePerOp,
@@ -1225,14 +1125,20 @@ export async function reclaim({ balanceId }: { balanceId: string }): Promise<{
         .addOperation(
           Operation.claimClaimableBalance({
             balanceId,
-            // Explicit for the same reason as in createClaim: the money comes
-            // back to the sender, whoever sourced the envelope.
-            source: sender.publicKey(),
+            source: relayer.publicKey(),
+          }),
+        )
+        .addOperation(
+          Operation.payment({
+            destination,
+            asset: Asset.native(),
+            amount,
+            source: relayer.publicKey(),
           }),
         )
         .setTimeout(TX_TIMEOUT_SECONDS)
         .build();
-      tx.sign(sender);
+      tx.sign(relayer);
       return tx;
     },
   });
@@ -1240,6 +1146,8 @@ export async function reclaim({ balanceId }: { balanceId: string }): Promise<{
   return {
     txHash: res.hash,
     feeChargedStroops: res.feeChargedStroops,
+    amount,
+    destination,
   };
 }
 
@@ -1292,20 +1200,13 @@ export async function getClaimStatus({
     return { network: NETWORK(), state: "missing", amount: "0", expiresAt: null };
   }
 
-  let sender: string | null = null;
-  try {
-    sender = senderKeypair().publicKey();
-  } catch {
-    /* status is readable without the sender key; we just cannot label it */
-  }
-
   try {
     const b = await server().claimableBalances().claimableBalance(balanceId).call();
     return {
       network: NETWORK(),
       state: "pending",
       amount: b.amount,
-      expiresAt: expiryOf(b as unknown as BalanceLike, sender),
+      expiresAt: expiryOf(b as unknown as BalanceLike, null),
     };
   } catch (err) {
     // Only a genuine 404 means the entry is gone. A network blip must not be
@@ -1321,9 +1222,22 @@ export async function getClaimStatus({
     return { network: NETWORK(), state: "missing", amount: "0", expiresAt: null };
   }
 
+  // Same reading as in loadBalance's 404 branch: back to the account that
+  // opened it, or to the relayer that only claims in order to pay that
+  // account, means it went home.
+  let ours: string | null = null;
+  try {
+    ours = relayerKeypair().publicKey();
+  } catch {
+    /* unlabelled */
+  }
+  const home =
+    history.claim.source_account === history.created?.source_account ||
+    history.claim.source_account === ours;
+
   return {
     network: NETWORK(),
-    state: history.claim.source_account === sender ? "reclaimed" : "claimed",
+    state: home ? "reclaimed" : "claimed",
     // A `claim_claimable_balance` operation carries no amount — the entry it
     // emptied is gone. The amount comes from the `create_claimable_balance`
     // operation in the same history, which is how the "already collected"
@@ -1363,15 +1277,21 @@ async function loadBalance(balanceId: string): Promise<BalanceLike> {
     const status = (err as { response?: { status?: number } })?.response?.status;
     if (status === 404) {
       // Gone means claimed or reclaimed. Which one matters to the UI.
-      const op = await findClaimOperation(balanceId);
+      const { claim: op, created } = await readHistory(balanceId);
       if (op) {
-        let sender: string | null = null;
+        // Who emptied it. The money went home if the claim was made by the
+        // account that opened the balance — the sender taking it back in their
+        // own wallet — or by the relayer, which only ever claims in order to
+        // pay that same account. Anybody else is the recipient, which is the
+        // happy case.
+        const backToSender: string | null = created?.source_account ?? null;
+        let ours: string | null = null;
         try {
-          sender = senderKeypair().publicKey();
+          ours = relayerKeypair().publicKey();
         } catch {
           /* unlabelled */
         }
-        throw op.source_account === sender
+        throw op.source_account === backToSender || op.source_account === ours
           ? new ApiError(
               "already_reclaimed",
               "This one already went back to the sender.",
@@ -1427,70 +1347,6 @@ type BalanceOperation = {
  * it. If that route is unavailable we degrade to "missing" rather than
  * guessing — see the retention warning on getClaimStatus.
  */
-/**
- * How much XLM this account has locked into new claims in the last 24 hours,
- * read off the ledger.
- *
- * This is the cap that holds. Every other limit in the product lives in a
- * `Map` in one serverless instance's memory: it resets on a cold start, it is
- * multiplied by however many instances the traffic provokes, and the per-IP
- * key is free to change. The ledger is none of those things. A caller cannot
- * forge an operation they did not submit, cannot un-submit one they did, and
- * cannot get a second budget by arriving on a second instance.
- *
- * It costs one extra Horizon read per send, which is the right price.
- *
- * Fails CLOSED: if Horizon cannot be read, this reports the full budget as
- * already spent, so an outage stops the money rather than freeing it. An
- * unauthenticated endpoint that spends real float must not treat "I could not
- * check" as "go ahead".
- */
-export async function spentTodayXLM(publicKey: string): Promise<number> {
-  const since = Date.now() - 24 * 3600 * 1000;
-  let url =
-    `${HORIZON_URL()}/accounts/${publicKey}/operations` +
-    `?order=desc&limit=200&include_failed=false`;
-  let total = 0;
-
-  // Bounded: 200 operations a page, at most five pages. A thousand operations
-  // is far more than a day's traffic at any budget this product sets, and the
-  // loop must not become unbounded work on an endpoint anyone can call.
-  for (let page = 0; page < 5; page += 1) {
-    let body: {
-      _embedded?: { records?: (BalanceOperation & { created_at?: string })[] };
-      _links?: { next?: { href?: string } };
-    };
-    try {
-      const r = await fetch(url, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(HORIZON_TIMEOUT_MS()),
-      });
-      if (!r.ok) return DAILY_BUDGET_XLM();
-      body = await r.json();
-    } catch {
-      return DAILY_BUDGET_XLM();
-    }
-
-    const records = body?._embedded?.records ?? [];
-    if (records.length === 0) return total;
-
-    for (const op of records) {
-      const at = op.created_at ? Date.parse(op.created_at) : NaN;
-      // Descending order, so the first record older than the window ends it.
-      if (Number.isFinite(at) && at < since) return total;
-      if (op.type === "create_claimable_balance") {
-        const amount = Number(op.amount);
-        if (Number.isFinite(amount)) total += amount;
-      }
-    }
-
-    const next = body?._links?.next?.href;
-    if (!next || records.length < 200) return total;
-    url = next;
-  }
-  return total;
-}
-
 async function readHistory(balanceId: string): Promise<{
   claim: BalanceOperation | null;
   created: BalanceOperation | null;
@@ -1521,10 +1377,6 @@ async function readHistory(balanceId: string): Promise<{
   } catch {
     return { claim: null, created: null };
   }
-}
-
-async function findClaimOperation(balanceId: string): Promise<BalanceOperation | null> {
-  return (await readHistory(balanceId)).claim;
 }
 
 /**
@@ -1565,13 +1417,6 @@ export async function listForClaimant(
   claimantPublicKey: string,
   limit = 20,
 ): Promise<WaitingBalance[]> {
-  let sender: string | null = null;
-  try {
-    sender = senderKeypair().publicKey();
-  } catch {
-    /* the deadline is unreadable without knowing which claimant is ours */
-  }
-
   const url =
     `${HORIZON_URL()}/claimable_balances` +
     `?claimant=${encodeURIComponent(claimantPublicKey)}&limit=${Math.min(limit, 50)}&order=desc`;
@@ -1596,7 +1441,7 @@ export async function listForClaimant(
     .map((b) => ({
       balanceId: b.id as string,
       amount: b.amount,
-      expiresAt: expiryOf(b, sender),
+      expiresAt: expiryOf(b, null),
     }));
 }
 
@@ -1620,9 +1465,9 @@ export async function listForClaimant(
 export async function listReclaimable(limit = 50): Promise<
   { balanceId: string; amount: string; expiresAt: string | null }[]
 > {
-  const sender = senderKeypair().publicKey();
+  const relayer = relayerKeypair().publicKey();
   const url =
-    `${HORIZON_URL()}/claimable_balances/?claimant=${sender}` +
+    `${HORIZON_URL()}/claimable_balances/?claimant=${relayer}` +
     `&order=desc&limit=${Math.min(200, Math.max(1, limit))}`;
 
   let body: {
@@ -1645,7 +1490,7 @@ export async function listReclaimable(limit = 50): Promise<
   const due: { balanceId: string; amount: string; expiresAt: string | null }[] = [];
   for (const b of body?._embedded?.records ?? []) {
     if (!b.id) continue;
-    const expiresAt = expiryOf(b, sender);
+    const expiresAt = expiryOf(b, relayer);
     // No parsable deadline means we cannot show it is ours to take. Leave it:
     // a sweeper that guesses is a sweeper that takes a recipient's money.
     if (!expiresAt) continue;
@@ -1659,7 +1504,7 @@ export async function listReclaimable(limit = 50): Promise<
 /**
  * Reclaim everything that is due, one at a time.
  *
- * Serial on purpose. Each reclaim is a transaction from the sender account,
+ * Serial on purpose. Each return is a transaction from the relayer account,
  * and the queue in sequence.ts already serialises those; firing them together
  * would just fill the queue and start timing out. A sweep is not in a hurry.
  */
@@ -1674,7 +1519,7 @@ export async function sweepExpired(max = 25): Promise<{
 
   for (const item of due) {
     try {
-      const r = await reclaim({ balanceId: item.balanceId });
+      const r = await returnToSender({ balanceId: item.balanceId });
       swept.push({ balanceId: item.balanceId, amount: item.amount, txHash: r.txHash });
     } catch (err) {
       // One bad entry must not end the sweep: the next one may be fine, and a
@@ -1687,4 +1532,632 @@ export async function sweepExpired(max = 25): Promise<{
     }
   }
   return { swept, failed };
+}
+
+// ── 5. sending from the sender's own wallet ────────────────────────────────
+//
+// The engine above spends a float this server holds the key to. That was the
+// right shape while the product was a demo, and it is the wrong shape for
+// mainnet: it means Courier holds everybody's money, and the sender has to
+// trust the operator with it before anything can be sent at all.
+//
+// So the money now leaves the sender's own account, signed in their own
+// wallet, and this server never has the key to it. What the relayer still
+// does is the part a recipient cannot do for themselves:
+//
+//   * it sponsors the claimable balance's reserve, so the sender is charged
+//     the amount they typed and not a satoshi of lock-up on top
+//   * it pays for, and signs, the claim — the recipient has no XLM and cannot
+//     pay a fee
+//   * it is the last claimant, so the daily sweep can return an unclaimed
+//     balance to the sender without the sender having to come back for it
+//
+// Two calls, because a human signs in between:
+//
+//   prepareSend   builds the transaction and hands it over unsigned
+//   submitSend    takes back the wallet-signed envelope, checks it is still
+//                 the transaction we built, co-signs and submits it
+//
+// The second one is the one that matters. The server's signature is what
+// commits the relayer's reserve, so it is applied only after the envelope has
+// been read operation by operation. A caller who edits the transaction in
+// between gets it refused, not signed.
+
+/** How long after the sender's own deadline the sweep may return a balance.
+ *  The gap exists so the sender always has first refusal on their own money. */
+const SWEEP_GRACE_SECONDS = 24 * 3600;
+
+/** The longest a prepared transaction stays signable. Short, because our
+ *  signature goes on it, and an envelope nobody submitted is one somebody can
+ *  still submit later. */
+const PREPARED_MAX_LIFETIME_SECONDS = 15 * 60;
+
+/** An outstanding balance with three claimants locks three base reserves on
+ *  whoever sponsors it, which here is always the relayer. */
+const CLAIM_LOCK_3_XLM = 3 * BASE_RESERVE_XLM;
+
+export type PreparedSend = {
+  /** Unsigned, for the sender's wallet. */
+  xdr: string;
+  networkPassphrase: string;
+  expiresAt: string;
+  amount: string;
+  recipientPublicKey: string;
+};
+
+/**
+ * Build the send, for the sender's wallet to sign.
+ *
+ *   1. beginSponsoringFutureReserves(sponsoredId = sender)   source: relayer
+ *   2. createClaimableBalance(amount, claimants)             source: sender
+ *   3. endSponsoringFutureReserves()                         source: sender
+ *
+ * The envelope's source is the sender's own account, which is deliberate:
+ * their sequence number, their fee, and no queue on any account of ours. The
+ * relayer's single operation is the sponsorship, and its signature is not
+ * applied here — it goes on in `submitSend`, after the envelope has been read
+ * back.
+ */
+export async function prepareSend({
+  senderPublicKey,
+  amountXlm,
+  expiresInHours,
+  recipientPublicKey,
+  memo,
+}: {
+  senderPublicKey: string;
+  amountXlm: number | string;
+  expiresInHours: number;
+  recipientPublicKey: string;
+  memo?: string;
+}): Promise<PreparedSend> {
+  await assertNetwork();
+  const relayer = relayerKeypair();
+  const value = formatAmount(amountXlm);
+
+  if (senderPublicKey === relayer.publicKey()) {
+    throw new ApiError("bad_request", "That account cannot send through Courier.", 400);
+  }
+  if (recipientPublicKey === senderPublicKey) {
+    throw new ApiError("bad_request", "That would send the money to itself.", 400);
+  }
+
+  const [senderRead, relayerRead] = await Promise.allSettled([
+    server().loadAccount(senderPublicKey),
+    server().loadAccount(relayer.publicKey()),
+  ]);
+
+  if (senderRead.status === "rejected") {
+    const status = (senderRead.reason as { response?: { status?: number } })?.response
+      ?.status;
+    if (status === 404) {
+      throw new ApiError(
+        "account_not_funded",
+        "That wallet has no Stellar account yet. It needs a little XLM in it before it can send.",
+        400,
+        `sender ${senderPublicKey.slice(0, 6)}… missing on ${HORIZON_URL()}`,
+      );
+    }
+    throw translate(senderRead.reason, "prepareSend: loadAccount(sender)");
+  }
+  const account = senderRead.value;
+
+  // What the sender can actually spend, after their own reserves. The fee is
+  // theirs too, so a wallet with exactly the amount and nothing over is a
+  // wallet that cannot send it.
+  const theirs = floatOf(account);
+  const fee = (3 * Number(FEE_PER_OP())) / 1e7;
+  if (theirs.spendableXlm < Number(value) + fee) {
+    throw new ApiError(
+      "insufficient_funds",
+      `That is more than this wallet can send. It has ${theirs.spendableXlm.toFixed(2)} XLM spendable, and the fee comes out of it too.`,
+      400,
+      `sender spendable ${theirs.spendableXlm} < ${value} + fee`,
+    );
+  }
+
+  if (relayerRead.status === "rejected") {
+    const status = (relayerRead.reason as { response?: { status?: number } })?.response
+      ?.status;
+    if (status === 404) {
+      throw new ApiError(
+        "server_misconfigured",
+        "The Courier relayer account does not exist on this network.",
+        503,
+        `relayer ${relayer.publicKey()} missing on ${HORIZON_URL()}`,
+      );
+    }
+    throw translate(relayerRead.reason, "prepareSend: loadAccount(relayer)");
+  }
+
+  // The relayer is not paying the amount, but it is committing to two things
+  // it must be able to afford: this balance's reserve while it is outstanding,
+  // and the recipient's account reserve when it is claimed.
+  const ours = floatOf(relayerRead.value);
+  const committed = CLAIM_LOCK_3_XLM + CLAIM_LOCK_XLM;
+  if (ours.spendableXlm < committed) {
+    throw new ApiError(
+      "insufficient_funds",
+      "Courier cannot open a claim right now. Nothing left your wallet.",
+      503,
+      `relayer spendable ${ours.spendableXlm} < ${committed}`,
+    );
+  }
+
+  const deadline = Math.floor(Date.now() / 1000) + Math.round(expiresInHours * 3600);
+  const builder = new TransactionBuilder(account, {
+    fee: FEE_PER_OP(),
+    networkPassphrase: NETWORK_PASSPHRASE(),
+  })
+    .addOperation(
+      Operation.beginSponsoringFutureReserves({
+        sponsoredId: senderPublicKey,
+        source: relayer.publicKey(),
+      }),
+    )
+    .addOperation(
+      Operation.createClaimableBalance({
+        asset: Asset.native(),
+        amount: value,
+        claimants: claimantsFor({
+          recipientPublicKey,
+          senderPublicKey,
+          relayerPublicKey: relayer.publicKey(),
+          deadline,
+        }),
+        source: senderPublicKey,
+      }),
+    )
+    .addOperation(Operation.endSponsoringFutureReserves({ source: senderPublicKey }))
+    .setTimeout(TX_TIMEOUT_SECONDS);
+
+  if (memo) builder.addMemo(Memo.text(memo));
+
+  return {
+    xdr: builder.build().toXDR(),
+    networkPassphrase: NETWORK_PASSPHRASE(),
+    expiresAt: new Date(deadline * 1000).toISOString(),
+    amount: value,
+    recipientPublicKey,
+  };
+}
+
+/** The three people who may end up with this money, in the order the ledger
+ *  will hold them: the recipient at any time, the sender once their window
+ *  closes, and the sweep a day after that. */
+function claimantsFor({
+  recipientPublicKey,
+  senderPublicKey,
+  relayerPublicKey,
+  deadline,
+}: {
+  recipientPublicKey: string;
+  senderPublicKey: string;
+  relayerPublicKey: string;
+  deadline: number;
+}): Claimant[] {
+  return [
+    new Claimant(recipientPublicKey, Claimant.predicateUnconditional()),
+    new Claimant(
+      senderPublicKey,
+      Claimant.predicateNot(Claimant.predicateBeforeAbsoluteTime(String(deadline))),
+    ),
+    new Claimant(
+      relayerPublicKey,
+      Claimant.predicateNot(
+        Claimant.predicateBeforeAbsoluteTime(String(deadline + SWEEP_GRACE_SECONDS)),
+      ),
+    ),
+  ];
+}
+
+/**
+ * Take back the wallet-signed envelope, check it is still ours, co-sign and
+ * submit it.
+ *
+ * Everything in `inspectSend` exists because this function is about to put the
+ * relayer's signature on a transaction a stranger handed it. The sponsorship
+ * operation is the relayer committing a reserve out of its own balance, so an
+ * envelope that has been edited in between — a different sponsored account, a
+ * fourth operation, somebody else's claimable balance — must be refused before
+ * the signature goes on, not after the ledger applies it.
+ *
+ * The amount is *not* on that list of worries: it is the sender's own money
+ * leaving the sender's own account, and they signed for it. What is checked
+ * about the amount is only that it is within the cap this deployment set.
+ */
+export async function submitSend({
+  signedXdr,
+}: {
+  signedXdr: string;
+}): Promise<CreatedClaim & { senderPublicKey: string }> {
+  await assertNetwork();
+  const relayer = relayerKeypair();
+
+  let tx: Transaction;
+  try {
+    const parsed = TransactionBuilder.fromXDR(signedXdr, NETWORK_PASSPHRASE());
+    if (!("operations" in parsed)) throw new Error("fee bump");
+    tx = parsed as Transaction;
+  } catch {
+    // A transaction built for the other network parses as rubbish here, and
+    // that is the likeliest cause by far: a wallet left on testnet.
+    throw new ApiError(
+      "wrong_network",
+      `Your wallet signed that on the wrong network. Switch it to ${NETWORK() === "public" ? "Mainnet" : "Testnet"} and try again.`,
+      400,
+    );
+  }
+
+  const shape = inspectSend(tx, relayer.publicKey());
+
+  tx.sign(relayer);
+  const hash = hashOf(tx);
+
+  let res: Submitted;
+  try {
+    res = submittedFrom(await server().submitTransaction(tx));
+  } catch (err) {
+    const failure = readFailure(err);
+    if (failure.transactionCode === "tx_bad_auth" || failure.transactionCode === "tx_bad_auth_extra") {
+      throw new ApiError(
+        "bad_request",
+        "Your wallet's signature was not accepted. Try sending again.",
+        400,
+        `submitSend: ${failure.transactionCode}`,
+      );
+    }
+    const what = verdictFor(failure);
+    if (what === "reconcile" || what === "retry_same") {
+      res = await reconcile(tx, hash, "submitSend");
+    } else {
+      throw translate(err, "submitSend");
+    }
+  }
+
+  const result = xdr.TransactionResult.fromXDR(res.result_xdr, "base64");
+  // Operation 1, not 0: the sponsorship goes first.
+  const balanceId = getClaimableBalanceIdFromResult(result, 1);
+
+  return {
+    balanceId,
+    recipientPublicKey: shape.recipientPublicKey,
+    senderPublicKey: shape.senderPublicKey,
+    txHash: res.hash,
+    expiresAt: new Date(shape.deadline * 1000).toISOString(),
+    feeChargedStroops: res.feeChargedStroops,
+    amount: shape.amount,
+  };
+}
+
+type SendShape = {
+  senderPublicKey: string;
+  recipientPublicKey: string;
+  amount: string;
+  deadline: number;
+  memo: string | null;
+};
+
+/**
+ * Read a signed envelope and either describe it or refuse it.
+ *
+ * Written as a list of flat refusals rather than a schema because each one is
+ * a different thing somebody might try, and the reason wants saying next to
+ * the check.
+ *
+ * Exported for its tests, which are the point: this is the function that
+ * decides whether the relayer signs, so every refusal in it has a test that
+ * builds the envelope it refuses. See stellar.inspect.test.ts.
+ */
+export function inspectSend(tx: Transaction, relayerPublicKey: string): SendShape {
+  const no = (why: string) =>
+    new ApiError(
+      "not_the_transaction",
+      "That is not the transaction Courier prepared. Nothing was sent.",
+      400,
+      `inspectSend: ${why}`,
+    );
+
+  const sender = tx.source;
+  if (sender === relayerPublicKey) throw no("envelope sourced by the relayer");
+  if (tx.operations.length !== 3) throw no(`${tx.operations.length} operations`);
+
+  // The relayer's own operation, and the only one it signs for. `sponsoredId`
+  // has to be the sender: a sponsorship aimed anywhere else is the relayer
+  // paying a stranger's reserves.
+  const [begin, create, end] = tx.operations;
+  if (begin.type !== "beginSponsoringFutureReserves") throw no(`op0 is ${begin.type}`);
+  if (begin.source !== relayerPublicKey) throw no("op0 is not sourced by the relayer");
+  if (begin.sponsoredId !== sender) throw no("op0 sponsors somebody other than the sender");
+
+  if (create.type !== "createClaimableBalance") throw no(`op1 is ${create.type}`);
+  if (create.source !== sender) throw no("op1 is not sourced by the sender");
+  if (!Asset.native().equals(create.asset)) throw no("op1 is not XLM");
+
+  if (end.type !== "endSponsoringFutureReserves") throw no(`op2 is ${end.type}`);
+  if (end.source !== sender) throw no("op2 is not sourced by the sender");
+
+  // Anything beyond three operations would be sponsored by the same sandwich,
+  // so the count above is load-bearing, and so is this: the sandwich must
+  // close in this transaction.
+  const amount = Number((create as { amount: string }).amount);
+  if (!Number.isFinite(amount) || amount <= 0) throw no("amount is not a number");
+  if (amount > MAX_SEND_XLM()) throw no(`amount ${amount} over the cap`);
+
+  const claimants = (create as { claimants: Claimant[] }).claimants ?? [];
+  if (claimants.length !== 3) throw no(`${claimants.length} claimants`);
+
+  const recipient = claimants[0].destination;
+  if (!/^G[A-Z2-7]{55}$/.test(recipient)) throw no("first claimant is not an address");
+  if (!isUnconditional(claimants[0])) throw no("first claimant is conditional");
+
+  if (claimants[1].destination !== sender) throw no("second claimant is not the sender");
+  const deadline = notBeforeOf(claimants[1]);
+  if (deadline === null) throw no("second claimant has no deadline");
+
+  if (claimants[2].destination !== relayerPublicKey) throw no("third claimant is not the relayer");
+  const sweepAt = notBeforeOf(claimants[2]);
+  if (sweepAt === null) throw no("third claimant has no deadline");
+
+  const now = Math.floor(Date.now() / 1000);
+  if ((deadline as number) <= now) throw no("deadline already passed");
+  if ((deadline as number) > now + 31 * 24 * 3600) throw no("deadline more than a month out");
+  // The sweep must come after the sender's own window, or the operator could
+  // take a balance back before the person it belongs to has had their turn.
+  if ((sweepAt as number) < (deadline as number) + SWEEP_GRACE_SECONDS - 120) {
+    throw no("sweep claimant is earlier than the grace period");
+  }
+
+  // Our signature should not outlive the attempt it was given for.
+  const maxTime = Number(tx.timeBounds?.maxTime ?? 0);
+  if (!maxTime) throw no("no time bounds");
+  if (maxTime > now + PREPARED_MAX_LIFETIME_SECONDS) throw no("time bounds too far out");
+  if (maxTime <= now) {
+    throw new ApiError(
+      "bad_request",
+      "That took too long to sign and has expired. Send it again.",
+      400,
+      "inspectSend: expired",
+    );
+  }
+
+  let memo: string | null = null;
+  if (tx.memo.type !== "none") {
+    if (tx.memo.type !== "text") throw no(`memo is ${tx.memo.type}`);
+    // A parsed text memo's value is bytes, not a string, and `String()` on a
+    // Uint8Array gives "120,124,97…" rather than the text. Decoded, not
+    // stringified.
+    const raw = tx.memo.value as string | Uint8Array;
+    memo = typeof raw === "string" ? raw : Buffer.from(raw).toString("utf8");
+    if (!/^x\|[a-z0-9_]{1,15}$/.test(memo)) throw no("memo is not a handle label");
+  }
+
+  return {
+    senderPublicKey: sender,
+    recipientPublicKey: recipient,
+    amount: formatAmount((create as { amount: string }).amount),
+    deadline: deadline as number,
+    memo,
+  };
+}
+
+/** True when this claimant may take the money at any time. */
+function isUnconditional(claimant: Claimant): boolean {
+  return claimant.predicate.type === "claimPredicateUnconditional";
+}
+
+/**
+ * The absolute time a `NOT(BEFORE_ABSOLUTE_TIME(t))` predicate waits for, in
+ * seconds, or null if the predicate is any other shape.
+ *
+ * Read off the XDR rather than trusted from the caller, because this is the
+ * number that decides when a balance may be taken back and by whom.
+ */
+function notBeforeOf(claimant: Claimant): number | null {
+  const outer = claimant.predicate;
+  if (outer.type !== "claimPredicateNot") return null;
+  const inner = outer.notPredicate;
+  if (!inner || inner.type !== "claimPredicateBeforeAbsoluteTime") return null;
+  const at = Number(inner.absBefore);
+  return Number.isFinite(at) ? at : null;
+}
+
+// ── 6. finding a claim from the eight characters in its URL ────────────────
+
+/**
+ * Resolve an 8-character code to a full balance id, off the ledger.
+ *
+ * Every claim Courier opens has its reserve sponsored by the relayer, which
+ * makes `claimable_balances?sponsor=<relayer>` the complete list of claims
+ * this deployment has outstanding — an index nobody had to build and nobody
+ * has to keep. The code is matched against it.
+ *
+ * Resolved codes are cached because the answer can never change: a balance id
+ * is derived from the transaction that created it, and the entry it names is
+ * either there or gone forever. The claim screen polls, so this saves the
+ * ledger a question it has already answered.
+ *
+ * A claim that has already been collected or returned is gone from that list,
+ * because the entry it named is gone from the ledger. For those there is a
+ * second index, and it is a nice accident of the design: the relayer is a
+ * claimant on every Courier claim, so Horizon has filed a
+ * `claimable_balance_claimant_created` effect against the relayer's account
+ * for every claim this deployment ever opened, each carrying the balance id.
+ * That history does not expire when the balance does, which is what lets a
+ * collected link still say "already collected" rather than "no such link".
+ *
+ * Returns null only when neither index has it.
+ */
+const codeCache = new Map<string, string>();
+const CODE_SCAN_PAGES = 5;
+const CODE_SCAN_LIMIT = 200;
+
+export async function resolveClaimCode(code: string): Promise<string | null> {
+  const wanted = code.toLowerCase();
+  const known = codeCache.get(wanted);
+  if (known) return known;
+
+  const relayer = relayerKeypair().publicKey();
+  let page: Horizon.ServerApi.CollectionPage<Horizon.ServerApi.ClaimableBalanceRecord>;
+  try {
+    page = await server()
+      .claimableBalances()
+      .sponsor(relayer)
+      .order("desc")
+      .limit(CODE_SCAN_LIMIT)
+      .call();
+  } catch (err) {
+    throw translate(err, "resolveClaimCode");
+  }
+
+  for (let seen = 0; seen < CODE_SCAN_PAGES; seen += 1) {
+    const records = page.records ?? [];
+    if (records.length === 0) break;
+
+    for (const record of records) {
+      const id = String(record.id).toLowerCase();
+      // Cache every id the scan walks past, not only the one asked for: the
+      // page was paid for either way, and the next claim screen to open is
+      // likely to be one of them.
+      codeCache.set(id.slice(8, 16), id);
+    }
+
+    const hit = codeCache.get(wanted);
+    if (hit) return hit;
+
+    if (records.length < CODE_SCAN_LIMIT) break;
+    try {
+      page = await page.next();
+    } catch (err) {
+      throw translate(err, "resolveClaimCode: next page");
+    }
+  }
+
+  return resolveFromHistory(wanted, relayer);
+}
+
+/**
+ * The second index: the relayer's own effects.
+ *
+ * Read with `fetch` rather than through the SDK for the same reason
+ * `readHistory` is — one bounded request, and the SDK's effect types do not
+ * carry `balance_id` without a cast anyway.
+ */
+async function resolveFromHistory(
+  code: string,
+  relayer: string,
+): Promise<string | null> {
+  let url =
+    `${HORIZON_URL()}/accounts/${relayer}/effects` +
+    `?order=desc&limit=${CODE_SCAN_LIMIT}`;
+
+  for (let page = 0; page < CODE_SCAN_PAGES; page += 1) {
+    let body: {
+      _embedded?: { records?: { type?: string; balance_id?: string }[] };
+      _links?: { next?: { href?: string } };
+    };
+    try {
+      const r = await fetch(url, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(HORIZON_TIMEOUT_MS()),
+      });
+      if (!r.ok) return null;
+      body = await r.json();
+    } catch {
+      return null;
+    }
+
+    const records = body?._embedded?.records ?? [];
+    if (records.length === 0) return null;
+
+    for (const effect of records) {
+      if (effect.type !== "claimable_balance_claimant_created") continue;
+      const id = String(effect.balance_id ?? "").toLowerCase();
+      if (!/^[0-9a-f]{72}$/.test(id)) continue;
+      codeCache.set(id.slice(8, 16), id);
+    }
+
+    const hit = codeCache.get(code);
+    if (hit) return hit;
+
+    const next = body?._links?.next?.href;
+    if (!next || records.length < CODE_SCAN_LIMIT) return null;
+    url = next;
+  }
+
+  return null;
+}
+
+/**
+ * Accept either spelling of a claim in a URL: the full balance id, as every
+ * link made before this change carries, or the eight-character code.
+ *
+ * `hint` is the full id when the caller has it — a link claim's fragment
+ * carries it — which turns the lookup into a check and costs the ledger
+ * nothing. A hint that does not match the code is ignored rather than
+ * trusted: it is the one part of the URL a stranger can edit.
+ */
+export async function balanceIdFrom(
+  value: string,
+  hint?: string | null,
+): Promise<string | null> {
+  const given = value.toLowerCase();
+  if (/^[0-9a-f]{72}$/.test(given)) return given;
+  if (!/^[0-9a-f]{8}$/.test(given)) return null;
+
+  if (hint) {
+    const full = hint.toLowerCase();
+    if (/^[0-9a-f]{72}$/.test(full) && full.slice(8, 16) === given) {
+      codeCache.set(given, full);
+      return full;
+    }
+  }
+
+  return resolveClaimCode(given);
+}
+
+/**
+ * What a connected wallet holds, as the send screen shows it.
+ *
+ * Read on this side rather than in the browser, so the Horizon URL and the
+ * network stay one piece of server configuration instead of two. It is a
+ * public read either way — anyone can ask the ledger about any account — so
+ * there is nothing here to protect, only something to keep consistent.
+ *
+ * `spendableXlm` is the number that matters and the reason this is not just
+ * "balance": an account's own minimum balance is not spendable, and showing a
+ * sender 1.0 XLM they cannot send is how a product earns a failed transaction.
+ */
+export async function walletFloat(publicKey: string): Promise<{
+  exists: boolean;
+  balanceXlm: number;
+  spendableXlm: number;
+  /** The most that could go into one claim right now: what is spendable, less
+   *  the fee. The claim's own reserve is sponsored by the relayer. */
+  sendableXlm: number;
+}> {
+  if (!/^G[A-Z2-7]{55}$/.test(publicKey)) {
+    throw new ApiError("bad_request", "That is not a Stellar address.", 400);
+  }
+  await assertNetwork();
+
+  try {
+    const account = await server().loadAccount(publicKey);
+    const float = floatOf(account);
+    const fee = (3 * Number(FEE_PER_OP())) / 1e7;
+    return {
+      exists: true,
+      balanceXlm: float.balanceXlm,
+      spendableXlm: float.spendableXlm,
+      sendableXlm: Math.max(0, float.spendableXlm - fee),
+    };
+  } catch (err) {
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (status === 404) {
+      // Not an error: a wallet whose address has never been funded. The screen
+      // says so and tells them what it needs.
+      return { exists: false, balanceXlm: 0, spendableXlm: 0, sendableXlm: 0 };
+    }
+    throw translate(err, "walletFloat");
+  }
 }

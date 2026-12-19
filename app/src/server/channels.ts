@@ -89,7 +89,7 @@ function keypairs(): Keypair[] {
   return cached;
 }
 
-/** Public keys only, for the float report and the faucet's readiness check. */
+/** Public keys only, for the float report and the health check. */
 export function channelPublicKeys(): string[] {
   return keypairs().map((k) => k.publicKey());
 }

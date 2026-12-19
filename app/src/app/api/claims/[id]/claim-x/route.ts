@@ -2,7 +2,7 @@ import { ApiError } from "@/server/errors";
 import { CLAIM_PER_X_USER_PER_HOUR, NETWORK, ORIGIN } from "@/server/config";
 import { humanWait, reserve } from "@/server/ratelimit";
 import { fail, ok } from "@/server/respond";
-import { claimToOwnAccount } from "@/server/stellar";
+import { balanceIdFrom, claimToOwnAccount } from "@/server/stellar";
 import { sessionOf } from "@/server/xauth";
 import { deriveHandleKeypair, handleTag } from "@/server/xhandle";
 
@@ -29,7 +29,7 @@ const HOUR = 3_600_000;
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const { id } = await ctx.params;
+    const { id: given } = await ctx.params;
 
     // The session cookie is SameSite=Lax, so a browser will not send it on a
     // cross-site POST in the first place. This is the second lock on the same
@@ -38,6 +38,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const origin = req.headers.get("origin");
     if (origin && origin !== ORIGIN()) {
       throw new ApiError("bad_request", "That request did not come from Courier.", 403);
+    }
+
+    // A handle claim's URL carries no fragment, so the eight characters in
+    // the path are all there is: the full id is resolved off the ledger.
+    const id = await balanceIdFrom(given);
+    if (!id) {
+      throw new ApiError("not_found", "There is nothing here to collect.", 404);
     }
 
     const identity = sessionOf(req);
