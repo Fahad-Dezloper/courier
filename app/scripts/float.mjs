@@ -70,10 +70,14 @@ async function show(label, secret) {
     `         balance ${balance.toFixed(4)}  reserved ${minimum.toFixed(2)}  spendable ${spendable.toFixed(4)} XLM`,
   );
   console.log(
-    `         sponsoring ${a.num_sponsoring ?? 0} entries  (each outstanding claim and each recipient account costs 2)`,
+    `         sponsoring ${a.num_sponsoring ?? 0} entries  (3 per outstanding claim, 2 per recipient account)`,
   );
+  // What the relayer spends per claim is reserve, not amount: 1.5 XLM locked
+  // while it is outstanding and ~1.05 for the recipient's account if it is
+  // collected. The amount comes out of the sender's own wallet and costs the
+  // relayer nothing, which is why the cap does not appear here any more.
   console.log(
-    `         ≈ ${Math.floor(spendable / (1 + Number(env("COURIER_MAX_SEND_XLM", 5))))} more sends at the cap`,
+    `         ≈ ${Math.floor(Math.max(0, spendable - 25) / 2.55)} more claims it can carry at once`,
   );
 }
 

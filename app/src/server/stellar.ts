@@ -21,6 +21,7 @@ import {
   HORIZON_TIMEOUT_MS,
   HORIZON_URL,
   MAX_SEND_XLM,
+  MIN_RELAYER_FLOAT_XLM,
   NETWORK,
   NETWORK_PASSPHRASE,
   type StellarNetwork,
@@ -1672,9 +1673,14 @@ export async function prepareSend({
 
   // The relayer is not paying the amount, but it is committing to two things
   // it must be able to afford: this balance's reserve while it is outstanding,
-  // and the recipient's account reserve when it is claimed.
+  // and the recipient's account reserve when it is claimed. The floor on top
+  // of that is the margin kept for every claim already outstanding, each of
+  // which still has a collection to pay for.
   const ours = floatOf(relayerRead.value);
-  const committed = CLAIM_LOCK_3_XLM + CLAIM_LOCK_XLM;
+  const committed = Math.max(
+    CLAIM_LOCK_3_XLM + CLAIM_LOCK_XLM,
+    MIN_RELAYER_FLOAT_XLM(),
+  );
   if (ours.spendableXlm < committed) {
     throw new ApiError(
       "insufficient_funds",

@@ -167,6 +167,22 @@ export function relayerKeypair(): Keypair {
 export const MAX_SEND_XLM = () => num("COURIER_MAX_SEND_XLM", IS_MAINNET() ? 5 : 100);
 
 /**
+ * Stop opening new claims once the relayer's spendable XLM falls to this.
+ *
+ * The arithmetic check in `prepareSend` only asks whether the relayer can
+ * afford *this* claim: its reserve now, and the recipient's account reserve if
+ * it is collected. That is not enough on its own, because every claim already
+ * outstanding has a collection still to pay for. This floor is the margin kept
+ * for those — a relayer that spends down to the last reserve has claims it can
+ * no longer redeem, and a recipient who cannot collect is the one failure this
+ * product must not have.
+ *
+ * Denominated in spendable XLM, which is balance minus what the relayer's own
+ * sponsorships have already locked. See `floatOf` in server/stellar.ts.
+ */
+export const MIN_RELAYER_FLOAT_XLM = () => num("COURIER_MIN_FLOAT_XLM", 25);
+
+/**
  * There is no daily budget any more, and this note is here so nobody adds one
  * back by reflex.
  *
