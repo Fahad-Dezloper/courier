@@ -114,7 +114,12 @@ const fund = (n) => (n / 1).toFixed(1);
 // back: the claim's reserve when it resolves, the account's if it is ever
 // merged. So this is working capital, not spend.
 const perClaim = 1.5 + 1.05;
-const suggestedRelayer = 35; // the 25 floor plus about four claims in flight
+// The floor Courier will not spend below (COURIER_MIN_FLOAT_XLM), plus room to
+// work above it. Everything above the floor is what decides how many claims
+// can be outstanding at once, so this is the number to raise before a launch.
+const floorXlm = 25;
+const workingXlm = 25;
+const suggestedRelayer = floorXlm + workingXlm;
 const suggestedChannel = 2;
 
 console.log(`
@@ -127,7 +132,8 @@ ${channels.map((k, i) => `  channel ${String(i).padStart(2)}  ${k.publicKey()}`)
 
 WHAT TO SEND, to make the defaults in that file work:
 
-  relayer  ${fund(suggestedRelayer)} XLM   the 25 floor, plus ~${perClaim.toFixed(2)} tied up per claim in flight
+  relayer  ${fund(suggestedRelayer)} XLM   the ${floorXlm} floor it will not spend below, plus ${workingXlm} to work
+                   with: ~${perClaim.toFixed(2)} per claim outstanding, so about ${Math.floor(workingXlm / perClaim)} at once
   each channel  ${fund(suggestedChannel)} XLM   1 base reserve, the rest is fees
 
   Total for ${channelCount} channels: about ${(suggestedRelayer + channelCount * suggestedChannel).toFixed(1)} XLM.
@@ -143,7 +149,7 @@ THEN:
   1. Fund the addresses above from your own wallet.
   2. Put CRON_SECRET in the file (openssl rand -hex 32).
   3. Copy every value into your host's secret store, marked sensitive.
-  4. Check it: STELLAR_NETWORK=public npm run float
+  4. Check it: npm run float -- .env.mainnet
   5. Keep this file out of git. .env* is already ignored; verify with
      git check-ignore -v .env.mainnet
 `);

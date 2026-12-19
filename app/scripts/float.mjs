@@ -10,7 +10,10 @@
  * Senders' own wallets are not shown and are none of this script's business:
  * Courier holds no key to them.
  *
- * It reads the same .env the app does, and prints public keys only.
+ * It reads the same .env the app does, and prints public keys only. Pass
+ * another file to check a different set before deploying it:
+ *
+ *   npm run float -- .env.mainnet
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -20,10 +23,27 @@ import { Keypair } from "@stellar/stellar-sdk";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+/**
+ * Which env file to read. `.env` by default, or any other one by argument:
+ *
+ *   npm run float -- .env.mainnet
+ *
+ * That form is how a mainnet set is checked before it is deployed anywhere —
+ * `setup:mainnet` writes `.env.mainnet` deliberately, so that a mistake cannot
+ * repoint a working local setup at real money, and this reads it in place
+ * rather than asking anybody to rename it.
+ */
 function envFile() {
   const out = {};
-  const path = resolve(ROOT, ".env");
-  if (!existsSync(path)) return out;
+  const named = process.argv.slice(2).find((a) => !a.startsWith("-"));
+  const path = resolve(ROOT, named ?? ".env");
+  if (!existsSync(path)) {
+    if (named) {
+      console.error(`No such file: ${path}`);
+      process.exit(1);
+    }
+    return out;
+  }
   for (const raw of readFileSync(path, "utf8").split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
