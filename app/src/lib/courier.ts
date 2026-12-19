@@ -41,7 +41,7 @@ import type { CourierErrorCode } from "./codes";
 import type { Network } from "./format";
 import { codeOf } from "./shortid";
 import { SITE_ORIGIN } from "./site";
-import { signWithWallet, type WalletId } from "./wallet";
+import { signWithWallet } from "./wallet";
 
 export type { CourierErrorCode };
 
@@ -55,9 +55,8 @@ export type CreateClaimInput = {
   amount: number;
   /** How long the sender's funds stay locked before they can take them back. */
   expiresInHours: number;
-  /** Which wallet signs, and the account the money leaves. The server never
-   *  holds a key that can spend a sender's money. */
-  wallet: WalletId;
+  /** The account the money leaves. Its wallet signs; the server never holds
+   *  a key that can spend a sender's money. */
   address: string;
 };
 
@@ -246,7 +245,6 @@ async function call<T>(
 export async function createClaim({
   amount,
   expiresInHours,
-  wallet,
   address,
 }: CreateClaimInput): Promise<CreateClaimResult> {
   const sender = getSenderLabel();
@@ -265,7 +263,6 @@ export async function createClaim({
   });
 
   const signedXdr = await signWithWallet({
-    id: wallet,
     xdr: prepared.xdr,
     networkPassphrase: prepared.networkPassphrase,
     address,
@@ -589,8 +586,7 @@ export function getStoredPassphrase(balanceId: string): string | undefined {
 // ── sending to an X handle ─────────────────────────────────────────────────
 
 export type CreateHandleClaimInput = {
-  /** Which wallet signs, and the account the money leaves. */
-  wallet: WalletId;
+  /** The account the money leaves. Its wallet signs. */
   address: string;
   amount: number;
   expiresInHours: number;
@@ -619,7 +615,6 @@ export async function createHandleClaim({
   amount,
   expiresInHours,
   handle,
-  wallet,
   address,
 }: CreateHandleClaimInput): Promise<CreateHandleClaimResult> {
   const sender = getSenderLabel();
@@ -637,7 +632,6 @@ export async function createHandleClaim({
   });
 
   const signedXdr = await signWithWallet({
-    id: wallet,
     xdr: prepared.xdr,
     networkPassphrase: prepared.networkPassphrase,
     address,

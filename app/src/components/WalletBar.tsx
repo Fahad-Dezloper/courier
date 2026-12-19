@@ -1,16 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { walletBalance } from "@/lib/courier";
 import {
   connectWallet,
-  detectWallets,
   forgetWallet,
   rememberedWallet,
   WalletError,
-  type WalletChoice,
-  type WalletId,
 } from "@/lib/wallet";
 import { money, shortId } from "@/lib/format";
 
@@ -23,6 +20,10 @@ import { money, shortId } from "@/lib/format";
  * until a wallet is connected there is nothing to send and the amount field is
  * a form with no subject.
  *
+ * The picker itself is not drawn here. It is the Stellar Wallets Kit's modal,
+ * which knows every wallet in the ecosystem and which of them this browser
+ * actually has; this component only opens it and reports what came back.
+ *
  * The balance it shows is the *spendable* balance less the fee, not the
  * balance. An account's own minimum reserve cannot move, and a screen that
  * shows a sender 1.0 XLM they cannot send is a screen that earns a failed
@@ -30,8 +31,10 @@ import { money, shortId } from "@/lib/format";
  */
 
 export type Connected = {
-  id: WalletId;
+  id: string;
   address: string;
+  /** What the wallet calls itself, for error messages that name it. */
+  name: string;
   /** The most that can go into one claim right now. */
   sendableXlm: number;
   balanceXlm: number;
@@ -52,18 +55,17 @@ export default function WalletBar({
    *  a wallet", and a button that says that has to do it. */
   openKey?: number;
 }) {
-  const [choices, setChoices] = useState<WalletChoice[] | null>(null);
-  const [picking, setPicking] = useState(false);
-  const [busy, setBusy] = useState<WalletId | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // One modal at a time: the button and the parent's openKey can both ask.
+  const open = useRef(false);
 
   const load = useCallback(
-    async (id: WalletId, address: string) => {
+    async (w: { id: string; address: string; name: string }) => {
       try {
-        const b = await walletBalance(address);
+        const b = await walletBalance(w.address);
         onChange({
-          id,
-          address,
+          ...w,
           sendableXlm: b.sendableXlm,
           balanceXlm: b.balanceXlm,
           exists: b.exists,
@@ -71,62 +73,59 @@ export default function WalletBar({
       } catch {
         // The ledger read failed, not the connection. Keep the wallet and
         // show nothing rather than dropping the sender back to square one.
-        onChange({ id, address, sendableXlm: 0, balanceXlm: 0, exists: true });
+        onChange({ ...w, sendableXlm: 0, balanceXlm: 0, exists: true });
       }
     },
     [onChange],
   );
 
-  // On arrival: which wallets are installed, and did this browser connect one
-  // before? Reconnecting a remembered address reads the ledger but raises no
-  // wallet prompt — nothing is signed here.
+  // On arrival: did this browser connect a wallet before? Restoring it reads
+  // the ledger but raises no wallet prompt — nothing is signed here.
   useEffect(() => {
     let live = true;
-    void detectWallets().then((w) => {
-      if (live) setChoices(w);
+    void rememberedWallet().then((last) => {
+      if (live && last) void load(last);
     });
-    const last = rememberedWallet();
-    if (last) void load(last.id, last.address);
     return () => {
       live = false;
     };
   }, [load]);
 
   useEffect(() => {
-    if (refreshKey > 0 && value) void load(value.id, value.address);
+    if (refreshKey > 0 && value) void load(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
 
+  const connect = useCallback(async () => {
+    if (open.current) return;
+    open.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const picked = await connectWallet();
+      // null means they shut the modal. That is an answer, not a failure.
+      if (picked) await load(picked);
+    } catch (e) {
+      setError(
+        e instanceof WalletError
+          ? e.message
+          : "That wallet did not answer. Try another one.",
+      );
+    } finally {
+      open.current = false;
+      setBusy(false);
+    }
+  }, [load]);
+
   useEffect(() => {
-    if (openKey > 0) setPicking(true);
+    if (openKey > 0) void connect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openKey]);
 
-  const connect = useCallback(
-    async (id: WalletId) => {
-      setBusy(id);
-      setError(null);
-      try {
-        const address = await connectWallet(id);
-        await load(id, address);
-        setPicking(false);
-      } catch (e) {
-        setError(
-          e instanceof WalletError
-            ? e.message
-            : "That wallet did not answer. Try another one.",
-        );
-      } finally {
-        setBusy(null);
-      }
-    },
-    [load],
-  );
-
-  function disconnect() {
-    forgetWallet();
+  async function disconnect() {
     onChange(null);
-    setPicking(false);
     setError(null);
+    await forgetWallet();
   }
 
   if (value) {
@@ -144,7 +143,11 @@ export default function WalletBar({
           ) : (
             <span className="wallet-bal wallet-empty">not funded yet</span>
           )}
-          <button type="button" className="wallet-change" onClick={disconnect}>
+          <button
+            type="button"
+            className="wallet-change"
+            onClick={() => void disconnect()}
+          >
             Change
           </button>
         </div>
@@ -154,49 +157,15 @@ export default function WalletBar({
 
   return (
     <div className="wallet wallet-off">
-      {picking ? (
-        <div className="wallet-pick">
-          {(choices ?? []).map((w) => (
-            <button
-              key={w.id}
-              type="button"
-              className="wallet-option"
-              disabled={busy !== null}
-              onClick={() =>
-                w.installed === false
-                  ? window.open(w.installUrl, "_blank", "noopener")
-                  : connect(w.id)
-              }
-            >
-              <span className="wallet-option-name">{w.name}</span>
-              <span className="wallet-option-note">
-                {busy === w.id
-                  ? "waiting for the wallet"
-                  : w.installed === false
-                    ? "not installed — get it"
-                    : w.note}
-              </span>
-            </button>
-          ))}
-          {error ? <p className="field-error">{error}</p> : null}
-          <button
-            type="button"
-            className="btn-link"
-            style={{ margin: "2px auto 0" }}
-            onClick={() => setPicking(false)}
-          >
-            Not now
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="wallet-connect"
-          onClick={() => setPicking(true)}
-        >
-          Connect a wallet
-        </button>
-      )}
+      <button
+        type="button"
+        className="wallet-connect"
+        disabled={busy}
+        onClick={() => void connect()}
+      >
+        {busy ? "Waiting for your wallet" : "Connect a wallet"}
+      </button>
+      {error ? <p className="field-error wallet-error">{error}</p> : null}
     </div>
   );
 }

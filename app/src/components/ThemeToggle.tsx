@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+
+import { retheme } from "@/lib/wallet";
 import { Display, Moon, Sun } from "./icons";
 
 export const THEME_KEY = "courier.theme.v1";
@@ -41,6 +43,9 @@ function apply(theme: Theme): void {
   const el = document.documentElement;
   if (theme === "system") el.removeAttribute("data-theme");
   else el.setAttribute("data-theme", theme);
+  // The wallet modal is not ours to re-render: it reads these colours once,
+  // when it loads. If it is already loaded, hand it the new ones.
+  void retheme();
 }
 
 const OPTIONS: { id: Theme; label: string; icon: ReactNode }[] = [

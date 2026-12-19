@@ -1716,61 +1716,20 @@ a.bottombar-link:focus-visible {
   text-decoration-color: var(--kraft);
 }
 
-/* The picker replaces the strip in place rather than opening over it: there
-   are three wallets, they fit, and a modal for three rows is a modal for
-   nothing. */
-.wallet-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-}
+/* The picker is the Stellar Wallets Kit's modal. The kit appends it to the
+   body and styles it itself, from the theme object in lib/wallet.ts, which
+   reads the custom properties above — so there is nothing to style here.
+   What is left is the strip's own two states. */
 
-.wallet-option {
-  appearance: none;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 12px;
-  background: var(--field);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  font: inherit;
-  text-align: left;
-  color: var(--ink);
-  cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease;
-}
-
-.wallet-option:hover:not(:disabled) {
-  border-color: var(--kraft);
-}
-
-.wallet-option:disabled {
-  opacity: 0.55;
+.wallet-connect:disabled {
+  color: var(--muted);
+  text-decoration-color: var(--line);
   cursor: default;
 }
 
-.wallet-option-name {
-  font-weight: 650;
-}
-
-.wallet-option-note {
-  color: var(--muted);
-  font-size: 12px;
-  text-align: right;
-}
-
-@media (max-width: 420px) {
-  .wallet-option {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-
-  .wallet-option-note {
-    text-align: left;
-  }
+/* A refusal from the wallet, under the button that asked for it. */
+.wallet-error {
+  width: 100%;
+  margin: 6px 0 0;
+  text-align: center;
 }

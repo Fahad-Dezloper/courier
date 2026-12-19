@@ -1,39 +1,27 @@
 /**
- * Connecting a wallet, in as little code as it takes.
+ * Connecting a wallet.
  *
- * Courier sends from the sender's own account now, which means a wallet has to
- * sign. The usual way to do that on Stellar is a wallet kit that supports
- * everything; the one everybody uses drags in WalletConnect, Ledger, Trezor,
- * a preact UI and a Tailwind runtime — twenty dependencies and a modal that
- * looks nothing like this product.
+ * This used to talk to three wallets directly, through their own packages,
+ * with a picker drawn in this repo. It was small, and it was wrong: somebody
+ * whose wallet was not one of those three was told, in effect, that they had
+ * no wallet. Stellar has fifteen or so that matter, Freighter has become
+ * Varial, and keeping up with that is somebody's full-time job.
  *
- * So this file talks to three wallets directly, through their own small
- * official packages, and each one is imported only when somebody picks it:
+ * It is the Stellar Wallets Kit's full-time job. The kit is the ecosystem's
+ * standard connector, so this file is now a thin wrapper around it, and the
+ * modal people see is the kit's, themed from this page's own colours.
  *
- *   Freighter  the Stellar developer default, an extension
- *   Lobstr     the big consumer Stellar wallet, an extension
- *   Albedo     a web wallet, nothing to install, so there is always one here
- *              that works on a phone
- *
- * What the rest of the app sees is four functions and no wallet names, so a
- * fourth wallet is a case in a switch rather than a change anywhere else.
+ * The kit is heavy, because it carries every wallet's SDK. So it is imported
+ * inside the functions below rather than at the top: none of it is fetched
+ * until somebody clicks Connect, which keeps the first load small on a page
+ * whose whole point is that the recipient needs no wallet at all.
  *
  * None of this code ever sees a secret key. It hands an unsigned transaction
  * to a wallet and gets a signed one back; the signing happens inside the
  * wallet, behind its own confirmation screen.
  */
 
-export type WalletId = "freighter" | "lobstr" | "albedo";
-
-export type WalletChoice = {
-  id: WalletId;
-  name: string;
-  /** What to say about it when nobody has one yet. */
-  note: string;
-  /** False when it is an extension and the extension is not installed. */
-  installed: boolean | null;
-  installUrl: string;
-};
+export type Connected = { id: string; address: string; name: string };
 
 export class WalletError extends Error {
   constructor(message: string) {
@@ -42,98 +30,177 @@ export class WalletError extends Error {
   }
 }
 
-const STORE_KEY = "courier.wallet.v1";
+/** A Stellar public key, the only thing accepted here as an address. */
+const ADDRESS = /^G[A-Z2-7]{55}$/;
 
-/* ── which wallets are here ───────────────────────────────────────────── */
+/** Where the kit keeps the connected account. Read, never written. */
+const KIT_ADDRESS = "@StellarWalletsKit/activeAddress";
 
-export const WALLETS: Omit<WalletChoice, "installed">[] = [
-  {
-    id: "freighter",
-    name: "Freighter",
-    note: "Browser extension, by the Stellar Development Foundation",
-    installUrl: "https://www.freighter.app/",
-  },
-  {
-    id: "lobstr",
-    name: "Lobstr",
-    note: "Browser extension, by Lobstr",
-    installUrl: "https://lobstr.co/extension/",
-  },
-  {
-    id: "albedo",
-    name: "Albedo",
-    note: "Opens in a window. Nothing to install",
-    installUrl: "https://albedo.link/",
-  },
-];
+/* ── the kit, loaded once ─────────────────────────────────────────────── */
+
+type Kit = typeof import("@creit.tech/stellar-wallets-kit").StellarWalletsKit;
+
+let loading: Promise<Kit> | null = null;
 
 /**
- * Which of them are actually here, asked in parallel.
+ * Load and initialise the kit, once per page.
  *
- * `installed: null` means "cannot tell, try it": Albedo is a web page rather
- * than an extension, so there is nothing to detect and nothing to install.
+ * `defaultModules()` is every wallet that needs no configuration of its own:
+ * Varial (which is what Freighter is called now), xBull, Lobstr, Rabet,
+ * Albedo, Hana, Klever, OneKey, Bitget, Cactus Link, D'CENT, Scopuly,
+ * MetaMask, Fordefi and Ghostsig. Deliberately absent: WalletConnect, which
+ * needs a project id registered with somebody else, and Ledger and Trezor,
+ * which ask a person to plug in a USB device to move a few XLM.
  */
-export async function detectWallets(): Promise<WalletChoice[]> {
-  const checks = await Promise.all(
-    WALLETS.map(async (w) => {
-      if (w.id === "albedo") return null;
-      try {
-        if (w.id === "freighter") {
-          const { isConnected } = await import("@stellar/freighter-api");
-          const res = await isConnected();
-          return Boolean(res?.isConnected);
-        }
-        const { isConnected } = await import("@lobstrco/signer-extension-api");
-        return Boolean(await isConnected());
-      } catch {
-        return false;
-      }
-    }),
-  );
+async function kit(): Promise<Kit> {
+  if (loading) return loading;
+  loading = (async () => {
+    const [{ StellarWalletsKit }, { defaultModules }] = await Promise.all([
+      import("@creit.tech/stellar-wallets-kit"),
+      import("@creit.tech/stellar-wallets-kit/modules/utils"),
+    ]);
+    StellarWalletsKit.init({
+      modules: defaultModules(),
+      network: networkOf(passphrase),
+      theme: theme(),
+      authModal: { showInstallLabel: true },
+    });
+    return StellarWalletsKit;
+  })();
+  return loading;
+}
 
-  return WALLETS.map((w, i) => ({ ...w, installed: checks[i] }));
+/* ── which network ────────────────────────────────────────────────────── */
+
+const PUBLIC = "Public Global Stellar Network ; September 2015";
+const TESTNET = "Test SDF Network ; September 2015";
+
+let passphrase = PUBLIC;
+
+/**
+ * Tell the wallet layer which network the server is on.
+ *
+ * The server states the passphrase on every prepared transaction, and this
+ * passes it through, so a wallet set to the other network can say so itself
+ * instead of handing back a signature the ledger will throw away.
+ */
+export function setWalletNetwork(networkPassphrase: string): void {
+  if (networkPassphrase) passphrase = networkPassphrase;
+  if (loading) void loading.then((k) => k.setNetwork(networkOf(passphrase)));
+}
+
+function networkOf(p: string) {
+  // The kit's Networks enum is the passphrases themselves, so this is a cast
+  // rather than a lookup — but a cast with a check in front of it.
+  const value = p === TESTNET ? TESTNET : PUBLIC;
+  return value as Parameters<Kit["setNetwork"]>[0];
+}
+
+/* ── theme ────────────────────────────────────────────────────────────── */
+
+/**
+ * The kit's modal takes a flat set of colours. Read them off the page's own
+ * custom properties, so the modal follows the light/dark switch in the footer
+ * rather than holding a second opinion about it.
+ */
+function theme() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) =>
+    css.getPropertyValue(name).trim() || fallback;
+
+  return {
+    background: v("--card", "#141414"),
+    "background-secondary": v("--paper", "#0a0a0a"),
+    "foreground-strong": v("--ink", "#f4f4f5"),
+    foreground: v("--ink", "#f4f4f5"),
+    "foreground-secondary": v("--muted", "#a1a1aa"),
+    primary: v("--stamp", "#f4f4f5"),
+    "primary-foreground": v("--ink-on-accent", "#0a0a0a"),
+    transparent: "transparent",
+    lighter: v("--field", v("--card", "#141414")),
+    light: v("--line", "#262626"),
+    "light-gray": v("--muted", "#a1a1aa"),
+    gray: v("--muted", "#a1a1aa"),
+    danger: v("--late", "#a3281e"),
+    border: v("--line", "#262626"),
+    shadow: v("--shadow-lift", "0 28px 56px -24px rgba(0, 0, 0, 0.6)"),
+    "border-radius": v("--r-lg", "6px"),
+    "font-family": v("--font-sans", "inherit"),
+  };
+}
+
+/** Re-theme an already-loaded kit after the page's colour scheme changes. */
+export function retheme(): void {
+  if (loading) void loading.then((k) => k.setTheme(theme()));
 }
 
 /* ── connecting ───────────────────────────────────────────────────────── */
 
 /**
- * Ask the wallet who it is. This is the call that raises the wallet's own
- * "allow this site" prompt, so it only ever runs from a click.
+ * Open the kit's modal and wait for a wallet.
+ *
+ * `null` means the person closed the modal without picking one. That is not a
+ * failure and must not leave an error on the page behind it.
  */
-export async function connectWallet(id: WalletId): Promise<string> {
-  const address = await addressFrom(id);
-  if (!/^G[A-Z2-7]{55}$/.test(address)) {
-    throw new WalletError("That wallet did not return a Stellar address.");
+export async function connectWallet(): Promise<Connected | null> {
+  const k = await kit();
+  const { KitEventType } = await import("@creit.tech/stellar-wallets-kit");
+
+  // Which wallet was chosen arrives as an event; authModal itself resolves
+  // with the address alone.
+  let picked: { id: string; name: string } | null = null;
+  const off = k.on(KitEventType.WALLET_SELECTED, (e) => {
+    const w = e as unknown as { wallet?: { id?: string; name?: string } };
+    picked = { id: w.wallet?.id ?? "", name: w.wallet?.name ?? "Wallet" };
+  });
+
+  try {
+    const { address } = await k.authModal();
+    if (!ADDRESS.test(address)) {
+      throw new WalletError("That wallet did not return a Stellar address.");
+    }
+    return { address, ...named(picked, k) };
+  } catch (error) {
+    if (error instanceof WalletError) throw error;
+    if (closed(error)) return null;
+    throw new WalletError(readable(error, named(picked, k).name));
+  } finally {
+    off();
   }
-  remember({ id, address });
-  return address;
 }
 
-async function addressFrom(id: WalletId): Promise<string> {
-  switch (id) {
-    case "freighter": {
-      const { requestAccess } = await import("@stellar/freighter-api");
-      const res = await requestAccess();
-      if (res.error) throw new WalletError(readable(res.error, "Freighter"));
-      return res.address;
-    }
-    case "lobstr": {
-      const { getPublicKey } = await import("@lobstrco/signer-extension-api");
-      try {
-        return await getPublicKey();
-      } catch (e) {
-        throw new WalletError(readable(e, "Lobstr"));
-      }
-    }
-    case "albedo": {
-      const albedo = (await import("@albedo-link/intent")).default;
-      try {
-        const res = await albedo.publicKey({});
-        return res.pubkey;
-      } catch (e) {
-        throw new WalletError(readable(e, "Albedo"));
-      }
-    }
+function named(picked: { id: string; name: string } | null, k: Kit) {
+  if (picked?.name) return picked;
+  const m = k.selectedModule;
+  return { id: m?.productId ?? "", name: m?.productName ?? "Your wallet" };
+}
+
+/** The account the kit already holds, if this browser connected one before. */
+export async function rememberedWallet(): Promise<Connected | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    if (!window.localStorage.getItem(KIT_ADDRESS)) return null;
+  } catch {
+    return null; // a browser with storage switched off just asks again
+  }
+  try {
+    const k = await kit();
+    const { address } = await k.getAddress();
+    if (!ADDRESS.test(address)) return null;
+    return { address, ...named(null, k) };
+  } catch {
+    // Uninstalled, locked, or pointed at another network. None of those is an
+    // error to report on load; they all mean nobody is connected yet.
+    return null;
+  }
+}
+
+export async function forgetWallet(): Promise<void> {
+  try {
+    const k = await kit();
+    await k.disconnect();
+  } catch {
+    // Disconnecting is a wish, not a request that can fail.
   }
 }
 
@@ -142,107 +209,80 @@ async function addressFrom(id: WalletId): Promise<string> {
 /**
  * Hand the wallet an unsigned transaction and get the signed envelope back.
  *
- * The network passphrase travels with it because a wallet pointed at the wrong
- * network is the single most common way a signature comes back useless, and
- * saying which network this is lets the wallet refuse rather than sign
- * something the ledger will reject.
+ * The passphrase travels with it because a wallet pointed at the wrong network
+ * is the most common way a signature comes back useless, and saying which
+ * network this is lets the wallet refuse instead of signing it anyway.
  */
-export async function signWithWallet({
-  id,
-  xdr,
-  networkPassphrase,
-  address,
-}: {
-  id: WalletId;
+export async function signWithWallet(args: {
   xdr: string;
   networkPassphrase: string;
   address: string;
 }): Promise<string> {
-  switch (id) {
-    case "freighter": {
-      const { signTransaction } = await import("@stellar/freighter-api");
-      const res = await signTransaction(xdr, { networkPassphrase, address });
-      if (res.error) throw new WalletError(readable(res.error, "Freighter"));
-      return res.signedTxXdr;
-    }
-    case "lobstr": {
-      const { signTransaction } = await import("@lobstrco/signer-extension-api");
-      try {
-        return await signTransaction(xdr);
-      } catch (e) {
-        throw new WalletError(readable(e, "Lobstr"));
-      }
-    }
-    case "albedo": {
-      const albedo = (await import("@albedo-link/intent")).default;
-      try {
-        const res = await albedo.tx({
-          xdr,
-          network: networkPassphrase.includes("Public") ? "public" : "testnet",
-          submit: false,
-          pubkey: address,
-        });
-        return res.signed_envelope_xdr;
-      } catch (e) {
-        throw new WalletError(readable(e, "Albedo"));
-      }
-    }
-  }
-}
-
-/** Every wallet refuses in its own shape. This is the one sentence they all
- *  become, with "the user clicked cancel" kept distinct because it is not a
- *  failure and should not be shown as one. */
-function readable(error: unknown, wallet: string): string {
-  const raw =
-    typeof error === "string"
-      ? error
-      : ((error as { message?: string })?.message ??
-        (error as { error?: string })?.error ??
-        "");
-
-  const text = String(raw);
-  if (/denied|rejected|declined|cancel/i.test(text)) {
-    return "You cancelled that in your wallet. Nothing was sent.";
-  }
-  if (/not allowed|unauthorized/i.test(text)) {
-    return `${wallet} has not allowed this site yet. Open it and allow courier.cash.`;
-  }
-  if (/lock/i.test(text)) return `${wallet} is locked. Unlock it and try again.`;
-  return text ? `${wallet}: ${text}` : `${wallet} did not answer.`;
-}
-
-/* ── what this browser remembers ──────────────────────────────────────── */
-
-export type Remembered = { id: WalletId; address: string };
-
-function remember(value: Remembered): void {
+  setWalletNetwork(args.networkPassphrase);
+  const k = await kit();
+  let signed: string;
   try {
-    window.localStorage.setItem(STORE_KEY, JSON.stringify(value));
-  } catch {
-    /* a browser with no storage still works, it just asks again next time */
+    const res = await k.signTransaction(args.xdr, {
+      address: args.address,
+      networkPassphrase: args.networkPassphrase,
+    });
+    signed = res.signedTxXdr;
+  } catch (error) {
+    throw new WalletError(readable(error, named(null, k).name));
   }
+  if (!signed) {
+    throw new WalletError(`${named(null, k).name} returned nothing to send.`);
+  }
+  return signed;
 }
 
-/** The wallet this browser connected last, if any. Nothing is proved by this:
- *  it is a convenience, and every signature is still asked for at the wallet. */
-export function rememberedWallet(): Remembered | null {
-  try {
-    const raw = window.localStorage.getItem(STORE_KEY);
-    if (!raw) return null;
-    const value = JSON.parse(raw) as Remembered;
-    if (!value?.address || !value?.id) return null;
-    if (!WALLETS.some((w) => w.id === value.id)) return null;
-    return value;
-  } catch {
-    return null;
-  }
+/* ── what went wrong, in one sentence ─────────────────────────────────── */
+
+/** True when the modal was shut rather than answered. */
+function closed(error: unknown): boolean {
+  const t = text(error).toLowerCase();
+  if (t === "") return true;
+  return (
+    t.includes("modal closed") ||
+    t.includes("closed the modal") ||
+    t.includes("user closed") ||
+    t.includes("no wallet selected")
+  );
 }
 
-export function forgetWallet(): void {
-  try {
-    window.localStorage.removeItem(STORE_KEY);
-  } catch {
-    /* nothing to forget */
+function text(error: unknown): string {
+  if (!error) return "";
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  const o = error as { message?: unknown; error?: unknown };
+  if (typeof o.message === "string") return o.message;
+  if (typeof o.error === "string") return o.error;
+  return "";
+}
+
+/**
+ * Wallets refuse in their own words, and most of those words are written for
+ * developers. Each has its own vocabulary for the same few situations, so this
+ * says which one happened, in a sentence somebody can act on.
+ */
+export function readable(error: unknown, wallet = "Your wallet"): string {
+  const raw = text(error);
+  const t = raw.toLowerCase();
+
+  if (/declin|reject|denied|cancel|refus/.test(t)) {
+    return `${wallet} says you declined it. Nothing was sent.`;
   }
+  if (t.includes("lock")) {
+    return `${wallet} is locked. Unlock it and try again.`;
+  }
+  if (/not allow|unauthoriz|permission/.test(t)) {
+    return `${wallet} has not allowed this site yet. Open it, allow this site, then try again.`;
+  }
+  if (t.includes("network")) {
+    return `${wallet} is set to a different network than this site.`;
+  }
+  if (/not connect|not available|not installed|no provider/.test(t)) {
+    return `${wallet} is not available in this browser.`;
+  }
+  return raw ? `${wallet}: ${raw}` : `${wallet} did not answer.`;
 }

@@ -151,7 +151,6 @@ export default function SendPage() {
           amount: numeric,
           expiresInHours,
           handle,
-          wallet: wallet.id,
           address: wallet.address,
         });
         setSentToHandle(result);
@@ -161,7 +160,6 @@ export default function SendPage() {
       const result = await createClaim({
         amount: numeric,
         expiresInHours,
-        wallet: wallet.id,
         address: wallet.address,
       });
       setCreated(result);
