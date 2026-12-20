@@ -95,9 +95,11 @@ refused rather than sponsored.
   against the live balance on every call.
 </ParamField>
 
-<ParamField path="COURIER_MAX_SEND_XLM" type="number" default="5 on mainnet, 100 on testnet">
-  Largest single claim. **Read [the split key](/how-it-works#the-split-key) before raising
-  it.** A link is protected by 36 bits of passphrase; widen the passphrase in
+<ParamField path="COURIER_MAX_SEND_XLM" type="number" default="100,000">
+  Largest single claim. This variable can only *lower* it: 100,000 XLM is compiled in as
+  `SEND_CEILING_XLM` and nothing in the environment can raise it. **Read [the split
+  key](/how-it-works#the-split-key) before raising the ceiling itself.** A link is
+  protected by 54 bits of passphrase and nothing else; widen the passphrase in
   `src/server/derive.ts` first. These two numbers move together or not at all.
 </ParamField>
 

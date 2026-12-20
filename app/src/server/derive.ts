@@ -21,8 +21,8 @@ import { WORDS, WORD_BITS } from "./wordlist";
  *                    sent to a server, so it stays out of access logs, proxy
  *                    logs and Referer headers.
  *
- *   spoken half      four words drawn uniformly from a 512-word list
- *                    (wordlist.ts) = 36 bits. Sent separately: a different
+ *   spoken half      six words drawn uniformly from a 512-word list
+ *                    (wordlist.ts) = 54 bits. Sent separately: a different
  *                    message, a phone call, a sticky note.
  *
  * Derivation, in full:
@@ -45,7 +45,7 @@ import { WORDS, WORD_BITS } from "./wordlist";
  *   - Link leaked, passphrase not. The attacker can read the recipient public
  *     key straight off the ledger (it is a public claimant on the balance), so
  *     they can verify guesses offline, with no help from this server. Their
- *     work is 512^4 = 6.9e10 scrypt evaluations, each 64 MiB and a few hundred
+ *     work is 512^6 = 1.8e16 scrypt evaluations, each 64 MiB and a few hundred
  *     milliseconds. Memory-hardness blunts GPUs, and a claim is only open for
  *     hours or days before the sender can reclaim it. This is the weaker of
  *     the two directions, and it is the reason the wordlist is 512 long rather
@@ -72,9 +72,9 @@ const SCRYPT = {
 
 const SEED_BYTES = 32;
 const LINK_KEY_BYTES = 32;
-const PASSPHRASE_WORDS = 4;
+const PASSPHRASE_WORDS = 6;
 
-/** Entropy of a generated passphrase, for the record: 4 * 9 = 36 bits. */
+/** Entropy of a generated passphrase, for the record: 6 * 9 = 54 bits. */
 export const PASSPHRASE_BITS = PASSPHRASE_WORDS * WORD_BITS;
 
 // ── the two halves ─────────────────────────────────────────────────────────

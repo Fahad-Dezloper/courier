@@ -23,9 +23,8 @@ import {
   type CreateClaimResult,
   type CreateHandleClaimResult,
 } from "@/lib/courier";
+import Link from "next/link";
 import { copyText, explorerTx, money, moneyShort, shortId } from "@/lib/format";
-
-const QUICK = [5, 10, 25, 100];
 
 const EXPIRY = [
   { hours: 24, label: "24 hours" },
@@ -52,6 +51,9 @@ export default function SendPage() {
   const [expiresInHours, setExpiresInHours] = useState(72);
   const [sender, setSender] = useState("");
   const [sending, setSending] = useState(false);
+  /* The picker is open and the wallet has not answered. The one primary
+     button says so; there is no second button to say it on. */
+  const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreateClaimResult | null>(null);
   const [sentToHandle, setSentToHandle] = useState<CreateHandleClaimResult | null>(null);
@@ -77,11 +79,15 @@ export default function SendPage() {
 
   const numeric = useMemo(() => Number.parseFloat(amount), [amount]);
   const valid = Number.isFinite(numeric) && numeric > 0;
-  /* More than this wallet can send is caught here rather than at the server,
-     because the server's refusal arrives after the sender has already pressed
-     send and waited for a round trip. */
-  const overBalance =
-    wallet !== null && valid && wallet.exists && numeric > wallet.sendableXlm;
+  /* Everything the amount can be wrong about, decided here rather than at the
+     server, because the server's refusal arrives after the sender has already
+     pressed send and waited for a round trip. None of it is said until there
+     is an amount to say it about: a connected wallet with nothing in it is not
+     an error until somebody tries to send from it. */
+  const unfunded = wallet !== null && !wallet.exists;
+  const overBalance = wallet !== null && valid && numeric > wallet.sendableXlm;
+  const overCap = wallet !== null && valid && numeric > wallet.maxSendXlm;
+  const unsendable = valid && (unfunded || overBalance || overCap);
 
   /* The $ sits next to the digits, not at a fixed offset, so the input is
      measured against a hidden mirror of its own text. */
@@ -111,8 +117,8 @@ export default function SendPage() {
     setError(null);
   }
 
-  /* The pad and the quick chips write the same state the field does, so all
-     three are always showing the same number. */
+  /* The pad and the field write the same state, so both are always showing
+     the same number. */
   const onPad = useCallback((key: PadKey) => {
     setAmount((a) => applyKey(a, key));
     setError(null);
@@ -129,10 +135,14 @@ export default function SendPage() {
       setError("Connect a wallet first. The money leaves your own account.");
       return;
     }
-    if (!wallet.exists) {
+    if (unfunded) {
       setError(
         "This wallet has no Stellar account yet. Put a little XLM in it and try again.",
       );
+      return;
+    }
+    if (overCap) {
+      setError(`Courier caps a single claim at ${money(wallet.maxSendXlm)}.`);
       return;
     }
     if (overBalance) {
@@ -184,7 +194,18 @@ export default function SendPage() {
       // The balance moved, whether or not the send landed. Re-read it.
       setBalanceKey((k) => k + 1);
     }
-  }, [tab, handle, valid, sending, numeric, expiresInHours, wallet, overBalance]);
+  }, [
+    tab,
+    handle,
+    valid,
+    sending,
+    numeric,
+    expiresInHours,
+    wallet,
+    unfunded,
+    overBalance,
+    overCap,
+  ]);
 
   /* The pad is the primary way in, but this also runs on a desktop, so the
      hardware keyboard has to reach the amount even when the focus is sitting
@@ -422,46 +443,51 @@ export default function SendPage() {
           ) : (
             /* ── compose ────────────────────────────────────── */
             <>
-              {/* Which wallet, and what it can send. First, because nothing
-                  below it means anything until there is an account to send
-                  from. */}
-              <WalletBar
-                value={wallet}
-                onChange={setWallet}
-                refreshKey={balanceKey}
-                openKey={connectKey}
-              />
+              {/* One row across the top of the box: which wallet is paying on
+                  the left, what kind of send on the right. The pill draws
+                  nothing at all until a wallet is connected, so on arrival the
+                  tabs sit alone at the right edge. */}
+              <div className="cardhead">
+                <WalletBar
+                  value={wallet}
+                  onChange={setWallet}
+                  onError={setError}
+                  onBusy={setConnecting}
+                  refreshKey={balanceKey}
+                  openKey={connectKey}
+                />
 
-              {/* tabs, top left of the box */}
-              <div className="tabs" role="tablist" aria-label="How to send">
-                {TABS.map((t) => (
-                  <button
-                    key={t.id}
-                    id={`tab-${t.id}`}
-                    className="tab"
-                    role="tab"
-                    type="button"
-                    aria-selected={tab === t.id}
-                    aria-controls={`panel-${t.id}`}
-                    onClick={() => {
-                      setTab(t.id);
-                      setError(null);
-                    }}
-                  >
-                    {t.label}
-                  </button>
-                ))}
                 {tab === "x" && xReady === false ? (
                   <span className="tab-note">Not configured</span>
                 ) : null}
+
+                <div className="tabs" role="tablist" aria-label="How to send">
+                  {TABS.map((t) => (
+                    <button
+                      key={t.id}
+                      id={`tab-${t.id}`}
+                      className="tab"
+                      role="tab"
+                      type="button"
+                      aria-selected={tab === t.id}
+                      aria-controls={`panel-${t.id}`}
+                      onClick={() => {
+                        setTab(t.id);
+                        setError(null);
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {tab === "link" ? (
-                <div id="panel-link" role="tabpanel" aria-labelledby="tab-link">
-                  <p className="hint center">
-                    A link anyone can open. No wallet, no app, no account.
-                  </p>
-                </div>
+                /* Empty on purpose. A link send has nothing to fill in beyond
+                   the amount, and the sentence that used to sit here was
+                   explaining the product to somebody who had already chosen
+                   it. The panel stays for the tab to point at. */
+                <div id="panel-link" role="tabpanel" aria-labelledby="tab-link" />
               ) : (
                 <div id="panel-x" role="tabpanel" aria-labelledby="tab-x">
                   <label className="label" htmlFor="handle">
@@ -485,11 +511,15 @@ export default function SendPage() {
                       maxLength={15}
                     />
                   </div>
-                  <p className="hint" style={{ marginTop: 10 }}>
-                    {xReady === false
-                      ? "Sending to a handle is not switched on for this deployment."
-                      : "Only that account can collect it. They sign in with X, and the money opens an account that is theirs alone."}
-                  </p>
+                  {/* Nothing here when it works. That only that account can
+                      collect it is the reason somebody picked this tab, not
+                      news to break to them. */}
+                  {xReady === false ? (
+                    <p className="hint" style={{ marginTop: 10 }}>
+                      Sending to a handle is not switched on for this
+                      deployment.
+                    </p>
+                  ) : null}
                 </div>
               )}
 
@@ -519,20 +549,6 @@ export default function SendPage() {
                 <span className="amount-currency" aria-hidden="true">
                   XLM
                 </span>
-              </div>
-
-              <div className="chips" style={{ marginTop: 10 }}>
-                {QUICK.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    className="chip"
-                    aria-pressed={amount === String(q)}
-                    onClick={() => onAmountChange(String(q))}
-                  >
-                    {q}
-                  </button>
-                ))}
               </div>
 
               {/* The two quiet settings sit above the pad, not below it: the
@@ -579,7 +595,8 @@ export default function SendPage() {
                   // than a thing to refuse.
                   (wallet !== null && !valid) ||
                   sending ||
-                  overBalance ||
+                  connecting ||
+                  unsendable ||
                   (tab === "x" && (handle.trim() === "" || xReady === false))
                 }
                 onClick={wallet ? onSend : () => setConnectKey((k) => k + 1)}
@@ -592,9 +609,27 @@ export default function SendPage() {
                 ) : !wallet ? (
                   /* Not a refusal: the next thing to do, said on the button
                      that is already where their hand is. */
-                  <>Connect a wallet</>
-                ) : overBalance ? (
-                  <>More than this wallet can send</>
+                  connecting ? (
+                    <>
+                      <span className="spinner" />
+                      Waiting for your wallet
+                    </>
+                  ) : (
+                    <>Connect a wallet</>
+                  )
+                ) : /* The balance lives on this button now, and it is silent
+                      until there is an amount to measure against — an empty
+                      wallet is not an error until somebody tries to send from
+                      it. `unsendable` is false while the amount is blank, so
+                      none of these three can be read as a greeting. */
+                unsendable ? (
+                  unfunded ? (
+                    <>This wallet has no XLM yet</>
+                  ) : overCap ? (
+                    <>Over the {money(wallet.maxSendXlm)} cap</>
+                  ) : (
+                    <>More than this wallet can send</>
+                  )
                 ) : tab === "x" ? (
                   /* There is no link on this path, so the button cannot say it
                      is making one. It says where the money is going, which is
@@ -604,6 +639,18 @@ export default function SendPage() {
                   <>Send</>
                 )}
               </button>
+
+              {/* The other half of the product, and the only part of it a
+                  person cannot be sent a link to: somebody was told "I sent it
+                  to you on X" and has nothing to open. It was a footer link,
+                  which is the same as not existing. */}
+              {xReady === false ? null : (
+                <p className="hint center aside">
+                  <Link className="link-dotted" href="/x">
+                    Sign in with X to collect money sent to your handle
+                  </Link>
+                </p>
+              )}
             </>
           )}
         </section>

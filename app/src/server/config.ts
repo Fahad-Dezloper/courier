@@ -148,23 +148,34 @@ export function relayerKeypair(): Keypair {
 }
 
 /**
+ * The ceiling on a single claim, in XLM. Not configurable upward.
+ *
+ * `COURIER_MAX_SEND_XLM` can lower this and nothing can raise it: the number
+ * below is compiled in, so a bad environment variable cannot turn one link
+ * into an unbounded one.
+ */
+export const SEND_CEILING_XLM = 100_000;
+
+/**
  * Largest single claim /api/claims will build, in XLM.
  *
- * READ THIS BEFORE RAISING IT. The endpoint is unauthenticated, and a claim
- * link is protected by a four-word passphrase: 512 words, nine bits each,
- * thirty-six bits in total. The link half is the scrypt *salt*, not password
- * material, so its 256 bits do not add to the guessed quantity — anyone
- * holding a forwarded link faces a 2^36 search, and scrypt at 64 MiB per guess
- * puts that at roughly a thousand GPU-hours. Call it several hundred dollars
- * to crack one leaked link.
+ * READ THIS BEFORE RAISING THE CEILING ABOVE. The endpoint is
+ * unauthenticated, and a claim link is protected by its passphrase alone: six
+ * words from a 512-word list, nine bits each, fifty-four bits in total. The
+ * link half is the scrypt *salt*, not password material, so its 256 bits do
+ * not add to the guessed quantity — anyone holding a forwarded link faces a
+ * 2^54 search at 64 MiB and a few hundred milliseconds a guess, which is
+ * millions of GPU-years and is not an attack anybody runs for one link.
  *
- * That is acceptable only while a link is worth conspicuously less than the
- * attack. At five XLM it is not close. At five hundred it is a business model
- * for somebody else. If you want to raise this cap, widen the passphrase in
- * derive.ts first (eight words is seventy-two bits and ends the argument);
- * these two numbers move together or not at all.
+ * It was four words and thirty-six bits while the cap was five XLM, and at
+ * five XLM that was the right trade: thirty-six bits is roughly a thousand
+ * GPU-hours, a few hundred dollars, which is a loss nobody funds to win five
+ * XLM. A hundred thousand XLM is not that, so the passphrase moved with the
+ * cap (PASSPHRASE_WORDS in derive.ts). These two numbers move together or not
+ * at all. If the ceiling ever rises again, widen the passphrase first.
  */
-export const MAX_SEND_XLM = () => num("COURIER_MAX_SEND_XLM", IS_MAINNET() ? 5 : 100);
+export const MAX_SEND_XLM = () =>
+  Math.min(SEND_CEILING_XLM, num("COURIER_MAX_SEND_XLM", SEND_CEILING_XLM));
 
 /**
  * Stop opening new claims once the relayer's spendable XLM falls to this.

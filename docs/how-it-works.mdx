@@ -88,13 +88,14 @@ seed = scrypt( password = normalise(passphrase),
 The link half is the **salt**, not password material. That is deliberate and it is also
 the limit of the scheme: a salt does not add to the search space, so the 256 bits riding
 in the URL contribute nothing to what an attacker who holds a forwarded link must guess.
-What they must guess is the passphrase: four words from a 512-word list, nine bits each,
-**36 bits** in total.
+What they must guess is the passphrase: six words from a 512-word list, nine bits each,
+**54 bits** in total.
 
-At 64 MiB per scrypt guess that is roughly a thousand GPU-hours to crack one link — a few
-hundred dollars. That is fine while a link is worth a few XLM and absurd while it is worth
-hundreds, which is why `COURIER_MAX_SEND_XLM` and the passphrase length move together or
-not at all.
+At 64 MiB per scrypt guess, 54 bits is millions of GPU-years, which is not an attack
+anybody runs for one link. It was four words and 36 bits — about a thousand GPU-hours, a
+few hundred dollars — while a single claim was capped at 5 XLM, and that was the right
+trade at 5 XLM. The cap is 100,000 XLM now, so the passphrase moved with it. These two
+numbers move together or not at all.
 
 A wrong passphrase derives a valid but *wrong* key, which is rejected against the on-chain
 claimant list before anything is submitted, so guessing never costs a fee.

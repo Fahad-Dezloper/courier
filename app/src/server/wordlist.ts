@@ -1,14 +1,16 @@
 /**
  * The passphrase wordlist. Exactly 512 words, so each word is 9 bits and a
- * four-word passphrase is 36 bits of entropy.
+ * six-word passphrase is 54 bits of entropy.
  *
- * Why 512 and why four words: the passphrase is one half of the key that
+ * Why 512 and why six words: the passphrase is one half of the key that
  * derives the recipient's Stellar account (see derive.ts). Anyone who steals
  * the claim link alone can read the recipient public key off the ledger, so
  * they can test passphrase guesses offline, without touching this server. The
  * only defences against that are the size of this list and the cost of the
- * KDF. 512^4 = 6.9e10 candidates at ~0.4 s and 64 MiB of memory each is out of
- * reach for the few days a claim stays open.
+ * KDF. 512^6 = 1.8e16 candidates at ~0.4 s and 64 MiB of memory each is out of
+ * reach of anything, let alone the few days a claim stays open. It was four
+ * words while a claim was capped at five XLM; the cap is a hundred thousand
+ * now, and the passphrase moved with it (see MAX_SEND_XLM in config.ts).
  *
  * The words are deliberately ordinary, concrete and short: a stranger has to
  * read one of these off a WhatsApp message and type it on a phone.

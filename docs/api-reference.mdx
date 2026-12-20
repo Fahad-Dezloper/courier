@@ -67,7 +67,7 @@ moves here and nothing is stored. It has **no authentication**; the caps in
   reaches a server log.
 </ResponseField>
 <ResponseField name="passphrase" type="string">
-  The other half: four words. Deliver it separately from the link.
+  The other half: six words. Deliver it separately from the link.
 </ResponseField>
 <ResponseField name="expiresAt" type="string">ISO 8601.</ResponseField>
 <ResponseField name="amount" type="string">Decimal string, as the ledger stores it.</ResponseField>
@@ -161,7 +161,7 @@ ignored rather than trusted.
   The half from the URL fragment.
 </ParamField>
 <ParamField body="passphrase" type="string" required>
-  The four words. Normalised before derivation, so case and spacing are forgiving.
+  The six words. Normalised before derivation, so case and spacing are forgiving.
 </ParamField>
 
 Capped at 30 attempts per address per hour. A wrong passphrase derives a valid but wrong

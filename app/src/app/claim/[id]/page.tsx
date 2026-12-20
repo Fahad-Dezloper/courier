@@ -160,7 +160,7 @@ export default function ClaimPage() {
       const code = e instanceof CourierError ? e.code : "network";
       if (code === "bad_passphrase") {
         setProblem(
-          "That passphrase does not match. Check the message it came in. It is four short words, joined by hyphens.",
+          "That passphrase does not match. Check the message it came in. It is six short words, joined by hyphens.",
         );
       } else if (code === "already_claimed") {
         setScreen({ kind: "taken", status: screen.status });

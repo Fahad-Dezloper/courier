@@ -191,7 +191,6 @@ h1.title,
 .tab-note,
 .badge,
 .btn,
-.chip,
 .padkey,
 .amount-currency,
 .amount-input,
@@ -444,13 +443,27 @@ h1.title,
 
 /* ── tabs ───────────────────────────────────────────────── */
 
+/* One row across the top of the card: the wallet pill on the left, the tabs
+   at the right edge. It sits in the card's own gutter so the hairline under it
+   runs the full width of the box, which is what makes it read as a header for
+   the form rather than a row inside it. The left half is empty until a wallet
+   is connected, and that is fine: the tabs are the only thing on it. */
+.cardhead {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  margin: -6px -20px 18px;
+  padding: 0 14px 0 20px;
+  min-height: 42px;
+}
+
 .tabs {
   display: flex;
   align-items: stretch;
   gap: 2px;
-  border-bottom: 1px solid var(--line);
-  margin: 0 -20px 18px;
-  padding: 0 14px;
+  margin-left: auto;
 }
 
 .tab {
@@ -485,7 +498,6 @@ h1.title,
 }
 
 .tab-note {
-  margin-left: auto;
   align-self: center;
   font-size: 11px;
   font-weight: 650;
@@ -625,41 +637,6 @@ h1.title {
   font-weight: 700;
   letter-spacing: -0.045em;
   line-height: 1;
-}
-
-/* ── chips / rows ───────────────────────────────────────── */
-
-.chips {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-/* Dashed on purpose: these read as placeholders you can tap. */
-.chip {
-  border: 1px dashed var(--kraft);
-  background: transparent;
-  border-radius: var(--r-sm);
-  padding: 7px 14px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-  font-variant-numeric: tabular-nums;
-  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
-}
-
-.chip:hover {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
-.chip[aria-pressed="true"] {
-  background: var(--kraft-soft);
-  border-color: var(--ink);
-  border-style: dashed;
-  color: var(--ink);
 }
 
 /* ── the amount keypad ──────────────────────────────────── */
@@ -1561,11 +1538,6 @@ a.bottombar-link:focus-visible {
     font-size: 24px;
   }
 
-  .chip {
-    padding: 5px 11px;
-    font-size: 13px;
-  }
-
   .options {
     margin-top: 8px;
   }
@@ -1620,38 +1592,55 @@ a.bottombar-link:focus-visible {
   }
 }
 
-/* ── the wallet strip ───────────────────────────────────────────────────────
-   Above the tabs, and quieter than everything below it. It is a statement of
-   fact — this account, this much — not a control, so it carries no fill and no
-   weight: the one thing on it that invites a press is "Change", set in muted
-   text at the far edge where a thumb reaching for the amount will not find it.
+/* ── the wallet pill ────────────────────────────────────────────────────────
+   The address of the account that will be debited, and the way out of it.
+   Nothing else: a balance only means something measured against an amount,
+   and the amount is three fields down, so the balance moved to the send
+   button, which refuses and says why.
 
-   It sits in the card's own gutter (the negative margin matches .tabs) so the
-   hairline under it runs the full width of the box, which is what makes it
-   read as a header for the form rather than a row inside it. */
-.wallet {
+   There is no visible control here until the pointer is on the one thing it
+   would act on. Hovering lifts a panel behind the address and slides the
+   logout glyph out from underneath it, left to right. The whole pill is the
+   button — the glyph is the label for a press that is already under the
+   finger, not a second target to hit.
+   ────────────────────────────────────────────────────────────────────────── */
+.wallet-pill {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  align-self: center;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: -6px -20px 0;
-  padding: 0 20px 12px;
-  min-height: 24px;
-  font-size: 13px;
-}
-
-.wallet-who {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+  gap: 0;
   min-width: 0;
+  /* the hover panel's own padding, cancelled, so the dot still lines up with
+     the card's text column when the panel is not drawn */
+  margin-left: -9px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 140ms ease, box-shadow 120ms ease;
 }
 
-/* A connected wallet is the only green thing on this screen, and it is four
+.wallet-pill:hover,
+.wallet-pill:focus-visible {
+  background: var(--kraft-soft);
+  outline: none;
+}
+
+.wallet-pill:focus-visible {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* A connected wallet is the only green thing on this screen, and it is five
    pixels of it. */
 .wallet-dot {
   width: 5px;
   height: 5px;
+  margin-right: 7px;
   border-radius: 50%;
   background: var(--ok);
   flex: none;
@@ -1663,73 +1652,63 @@ a.bottombar-link:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color 140ms ease;
 }
 
-.wallet-right {
+.wallet-pill:hover .wallet-addr,
+.wallet-pill:focus-visible .wallet-addr {
+  color: var(--ink);
+}
+
+/* Closed: no width, no ink, and shifted left, so it emerges from behind the
+   address rather than appearing where it lands. `overflow: hidden` is what
+   makes the zero width a clip instead of an overflow. */
+.wallet-out {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  flex: none;
-}
-
-.wallet-bal {
-  color: var(--ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.wallet-empty {
-  color: var(--warn);
-  font-weight: 500;
-}
-
-.wallet-change,
-.wallet-connect {
-  appearance: none;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
+  align-items: center;
+  width: 0;
+  margin-left: 0;
+  overflow: hidden;
+  opacity: 0;
   color: var(--muted);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--line);
+  transform: translateX(-5px);
+  transition:
+    width 170ms cubic-bezier(0.22, 0.8, 0.26, 1),
+    margin-left 170ms cubic-bezier(0.22, 0.8, 0.26, 1),
+    transform 170ms cubic-bezier(0.22, 0.8, 0.26, 1),
+    opacity 130ms ease 30ms,
+    color 140ms ease;
 }
 
-.wallet-change:hover,
-.wallet-connect:hover {
+.wallet-pill:hover .wallet-out,
+.wallet-pill:focus-visible .wallet-out {
+  width: 15px;
+  margin-left: 7px;
+  opacity: 1;
+  transform: none;
   color: var(--ink);
-  text-decoration-color: currentColor;
 }
 
-/* Not connected: the one thing on the strip, and it reads as an instruction
-   rather than a status. */
-.wallet-off {
-  justify-content: center;
-  padding-bottom: 14px;
+/* A touch screen has no hover, so there is nothing to reveal: the glyph is
+   always out, and the pill reads as the control it is. */
+@media (hover: none) {
+  .wallet-out {
+    width: 15px;
+    margin-left: 7px;
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.wallet-connect {
-  font-weight: 600;
-  color: var(--ink);
-  text-decoration-color: var(--kraft);
+@media (prefers-reduced-motion: reduce) {
+  .wallet-pill,
+  .wallet-addr,
+  .wallet-out {
+    transition: none;
+  }
 }
 
-/* The picker is the Stellar Wallets Kit's modal. The kit appends it to the
-   body and styles it itself, from the theme object in lib/wallet.ts, which
-   reads the custom properties above — so there is nothing to style here.
-   What is left is the strip's own two states. */
-
-.wallet-connect:disabled {
-  color: var(--muted);
-  text-decoration-color: var(--line);
-  cursor: default;
-}
-
-/* A refusal from the wallet, under the button that asked for it. */
-.wallet-error {
-  width: 100%;
-  margin: 6px 0 0;
-  text-align: center;
+/* A quiet line under the primary action. */
+.aside {
+  margin-top: 14px;
 }

@@ -13,9 +13,11 @@ type Link = { label: string; href: string; external?: boolean };
 
 const LINKS: Link[] = [
   /* The inbox is the one page a person cannot be sent a link to: somebody
-     told them "I sent it on X" and that is all they have. It belongs in the
-     footer of the page they will land on. */
-  { label: "Your inbox", href: "/x" },
+     told them "I sent it on X" and that is all they have. It is linked from
+     the send screen itself now, because "Your inbox" in a footer is the same
+     as not existing — this is the second way in, not the only one, and it
+     says what it does rather than what it is. */
+  { label: "Claim with X", href: "/x" },
   { label: "Docs", href: DOCS_URL, external: true },
   { label: "GitHub", href: REPO_URL, external: true },
 ];

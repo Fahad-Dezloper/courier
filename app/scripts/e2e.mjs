@@ -133,9 +133,12 @@ async function main() {
     /^[0-9a-f]{72}$/.test(balanceId ?? ""),
     "balance id is 72 hex characters",
   );
+  // Six, not four: the cap on a single claim is a hundred thousand XLM now,
+  // and the passphrase is the only thing standing between a forwarded link and
+  // the money. See PASSPHRASE_WORDS in src/server/derive.ts.
   assert(
-    (passphrase ?? "").split("-").length === 4,
-    "passphrase is four words",
+    (passphrase ?? "").split("-").length === 6,
+    "passphrase is six words",
     passphrase,
   );
   assert((linkKey ?? "").length === 43, "link key is 43 base64url characters");

@@ -74,7 +74,7 @@ src/server/stellar.ts       The transaction engine
 src/server/derive.ts        The split key: link half + passphrase half -> keypair
 src/server/xhandle.ts       Handle -> memo, and handle -> the key that can claim
 src/server/xauth.ts         The X handshake and the signed session cookie
-src/server/wordlist.ts      512 words, so four words are 36 bits
+src/server/wordlist.ts      512 words, so six words are 54 bits
 src/server/ratelimit.ts     Per-IP and global caps
 src/server/config.ts        Every environment variable, read server-side only
 ```
@@ -124,7 +124,7 @@ https://host/claim/<balanceId>#k=<linkKey>&from=<sender name>
   Browsers never put a fragment on the wire, so it reaches `src/lib/courier.ts`
   and nothing else: no access log, no proxy, no `Referer`, no Vercel request
   log.
-- **spoken half** — four words from a 512-word list, 36 bits, delivered in a
+- **spoken half** — six words from a 512-word list, 54 bits, delivered in a
   different message.
 
 Derivation, in `src/server/derive.ts`:
@@ -212,10 +212,11 @@ the recipient would have to merge the account to release it, and nothing in the
 product asks them to. So every delivered payment costs the relayer roughly
 1 XLM that does not come back.
 
-At a 5 XLM cap and a 1% fee that is 0.05 XLM of revenue against 1 XLM of sunk
-reserve. The unit economics only work at larger amounts, or if recipients
-eventually sweep and close their accounts. This is a product question, not a
-bug, but any percentage fee on a small send has to account for it.
+At a 1% fee, a 5 XLM send earns 0.05 XLM against 1 XLM of sunk reserve, and a
+5,000 XLM send earns 50. The unit economics only work at larger amounts, or if
+recipients eventually sweep and close their accounts. This is a product
+question, not a bug, but any percentage fee on a small send has to account for
+it.
 
 ---
 
@@ -252,7 +253,7 @@ transactions and sponsor reserves, and in the browser they are simply gone.
 | `CRON_SECRET` | **on mainnet — secret** | Authorises the hourly sweep. Empty refuses every call rather than allowing every call. `openssl rand -hex 32`. |
 | `STELLAR_CHANNEL_SECRETS` | no — secret | Comma-separated fee-paying channel keys. Empty is supported; with them a burst fits in one ledger instead of one per ledger. |
 | `STELLAR_HORIZON_URL` | no | Defaults to SDF's instance for the chosen network. Worth overriding: SDF keeps one year of history and its rate limit is unpublished. |
-| `COURIER_MAX_SEND_XLM` | no | Largest single claim. Default 5 on mainnet, 100 on testnet. **Read the note in `config.ts` before raising it** — this number and the passphrase width move together. |
+| `COURIER_MAX_SEND_XLM` | no | Largest single claim, default and ceiling 100,000. It can only lower the cap: `SEND_CEILING_XLM` in `config.ts` is compiled in. **Read the note there before raising the ceiling** — this number and the passphrase width move together. |
 | `COURIER_MIN_FLOAT_XLM` | no | Stop opening claims when the relayer's spendable balance falls below this. Default 25. |
 | `COURIER_SEND_PER_IP_PER_HOUR` | no | Default 10. Per /64, and a speed bump rather than a gate. |
 | `STELLAR_FEE_PER_OP` | no | Max fee per operation in stroops. Default 1000. |
