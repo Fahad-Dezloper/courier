@@ -236,8 +236,31 @@ export const SEND_PER_IP_PER_HOUR = () => num("COURIER_SEND_PER_IP_PER_HOUR", 10
  * would let a stranger's proxy name the redirect, which is how an
  * authorisation code ends up delivered somewhere it should not be.
  */
-export const ORIGIN = () =>
-  str("COURIER_ORIGIN", IS_MAINNET() ? "https://www.courier.cash" : "http://localhost:3300");
+const LOCAL_HOST = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
+
+export const ORIGIN = () => {
+  const value = str(
+    "COURIER_ORIGIN",
+    IS_MAINNET() ? "https://www.courier.cash" : "http://localhost:3300",
+  );
+
+  /* The testnet default is a local address, which is exactly right for
+     `npm run dev` and silently wrong for a deployed testnet build. Two things
+     break and neither says so where it happens: the OAuth redirect stops
+     matching the one string X was told about, and the session cookie loses
+     Secure on a site served over HTTPS. Running on a host while believing the
+     browser is on localhost is never a configuration anyone chose, so it is
+     refused here rather than discovered at the redirect. */
+  if (process.env.VERCEL && LOCAL_HOST.test(value)) {
+    throw new ConfigError(
+      `COURIER_ORIGIN is unset, so this deployment believes it answers at ${value}. ` +
+        "Set it to the origin it is really served from, such as https://www.courier.cash. " +
+        "It only defaults to localhost because STELLAR_NETWORK is testnet.",
+    );
+  }
+
+  return value;
+};
 
 /** The X OAuth 2.0 app. A confidential client: id and secret both. */
 export const X_CLIENT_ID = () => str("X_CLIENT_ID", "");
