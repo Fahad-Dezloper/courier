@@ -39,13 +39,20 @@ const ME_URL = "https://api.x.com/2/users/me";
 
 /** Read the handle and nothing else.
  *
- *  `tweet.read` is deliberately absent. It is widely paired with `users.read`
- *  because `GET /2/users/me` needs it for the `most_recent_tweet_id` and
- *  `pinned_tweet_id` expansions — and only for those. This call asks for no
- *  expansions and no `user.fields`, so the scope buys nothing here except a
- *  consent screen telling the recipient that Courier may read every post they
- *  can see. That sentence costs more trust than the scope is worth. */
-const SCOPES = "users.read";
+ *  `tweet.read` is here under protest and must stay. The common explanation
+ *  is that `GET /2/users/me` only needs it for the `most_recent_tweet_id` and
+ *  `pinned_tweet_id` expansions, which this call never asks for — so dropping
+ *  it looks safe. It is not. Tried against production on 2026-12-21 with
+ *  `scope=users.read` alone: X showed a pleasantly narrow consent screen,
+ *  issued a token, and then answered `/2/users/me` with a bare 403 Forbidden.
+ *  The scope is required for the endpoint, not for the fields.
+ *
+ *  The cost is paid on X's consent screen, which tells the recipient this app
+ *  can read "all the posts you can view". Courier never does — the token is
+ *  used once, for the username, and never stored — but the screen says what
+ *  it says, so the page that sends people there says so too rather than
+ *  letting X appear to catch us in a lie. */
+const SCOPES = "users.read tweet.read";
 
 /** X gives an authorisation code thirty seconds to live, so every network call
  *  in this file is on a short leash. A hung token exchange is a dead flow. */

@@ -135,8 +135,10 @@ export default function InboxPage() {
             <h1 className="title">Money sent to your handle</h1>
             <p className="sub" style={{ marginTop: 6 }}>
               Sign in with X and anything addressed to you is yours to collect.
-              Courier only asks X for your handle: it cannot post, follow or
-              read anything.
+              Courier asks X for your handle and nothing else, and never posts
+              or follows. X words its own screen more broadly than that: it
+              has one permission for reading, so granting it is how you prove
+              the handle is yours.
             </p>
             <a className="btn btn-go" style={{ marginTop: 18 }} href={xLoginUrl("/x")}>
               Sign in with X
