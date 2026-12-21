@@ -12,12 +12,14 @@ import Image from "next/image";
 import CopyRow from "@/components/CopyRow";
 import WalletBar, { type Connected } from "@/components/WalletBar";
 import Numpad, { applyKey, clean, type PadKey } from "@/components/Numpad";
-import { WalletError } from "@/lib/wallet";
+import { WalletError, setWalletNetwork } from "@/lib/wallet";
 import {
   CourierError,
   createClaim,
   createHandleClaim,
+  fundTestWallet,
   getSenderLabel,
+  networkInfo,
   setSenderLabel,
   xMe,
   type CreateClaimResult,
@@ -61,6 +63,13 @@ export default function SendPage() {
   /* null while unknown: the handle tab is neither offered nor refused until
      the server has said whether this deployment can run the X flow at all. */
   const [xReady, setXReady] = useState<boolean | null>(null);
+  /* Which chain this deployment settles on, and whether it has a faucet. Null
+     until the server says; the page claims no network before then. */
+  const [net, setNet] = useState<{
+    network: string | null;
+    faucet: boolean;
+  } | null>(null);
+  const [funding, setFunding] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -75,6 +84,17 @@ export default function SendPage() {
     // One read, on arrival: can this deployment run the X flow? The answer
     // decides whether the handle tab sends or explains itself.
     void xMe().then((me) => setXReady(me.configured));
+    // Same shape of read: one question on arrival whose answer decides what
+    // the page is allowed to offer. A failure leaves `net` null, which hides
+    // the faucet and the network line rather than inventing either.
+    void networkInfo()
+      .then((n) => {
+        setNet(n);
+        // Point the wallet layer at the right chain before anybody opens the
+        // picker, rather than correcting it at the first signature.
+        setWalletNetwork(n.networkPassphrase);
+      })
+      .catch(() => {});
   }, []);
 
   const numeric = useMemo(() => Number.parseFloat(amount), [amount]);
@@ -207,6 +227,31 @@ export default function SendPage() {
     overCap,
   ]);
 
+  /* Open a Stellar account for the connected wallet out of the testnet
+     faucet. This exists because the wall a new visitor hits is not Courier's
+     at all: a fresh keypair has no account, so it cannot send, and the fix is
+     an unrelated website. On testnet the fix is a button. */
+  const onFaucet = useCallback(async () => {
+    if (!wallet || funding) return;
+    setFunding(true);
+    setError(null);
+    try {
+      await fundTestWallet(wallet.address);
+      say("Account opened");
+    } catch (e) {
+      setError(
+        e instanceof CourierError && e.message && e.message !== e.code
+          ? e.message
+          : "The faucet did not answer. Nothing happened; try again.",
+      );
+    } finally {
+      setFunding(false);
+      // Whether it worked or not, what the ledger holds has to be re-read:
+      // the button that was refusing the send is reading that number.
+      setBalanceKey((k) => k + 1);
+    }
+  }, [wallet, funding, say]);
+
   /* The pad is the primary way in, but this also runs on a desktop, so the
      hardware keyboard has to reach the amount even when the focus is sitting
      on a pad key rather than in the field. Keystrokes aimed at a real input
@@ -284,6 +329,16 @@ export default function SendPage() {
             style={{ height: 48, width: "auto" }}
             priority
           />
+          {/* Said once, at the top, where it frames everything below it rather
+              than surprising somebody on the receipt. Only on testnet: on
+              mainnet the network is not news and the promise would be stale. */}
+          {net?.network === "testnet" ? (
+            <p className="netflag">
+              Testnet
+              <span className="netflag-sep" aria-hidden="true" />
+              mainnet soon
+            </p>
+          ) : null}
         </header>
 
         {/* ── one box ──────────────────────────────────────── */}
@@ -596,6 +651,7 @@ export default function SendPage() {
                   (wallet !== null && !valid) ||
                   sending ||
                   connecting ||
+                  funding ||
                   unsendable ||
                   (tab === "x" && (handle.trim() === "" || xReady === false))
                 }
@@ -639,6 +695,28 @@ export default function SendPage() {
                   <>Send</>
                 )}
               </button>
+
+              {/* The way past the one refusal a visitor cannot act on. It is
+                  drawn under the send button, where that refusal is being
+                  read, and only while it applies: a wallet with an account
+                  has nothing to ask the faucet for. */}
+              {net?.faucet && wallet !== null && !wallet.exists ? (
+                <button
+                  className="btn btn-quiet send-aside"
+                  type="button"
+                  disabled={funding}
+                  onClick={() => void onFaucet()}
+                >
+                  {funding ? (
+                    <>
+                      <span className="spinner" />
+                      Opening your account
+                    </>
+                  ) : (
+                    <>Get test XLM</>
+                  )}
+                </button>
+              ) : null}
 
               {/* The other half of the product, and the only part of it a
                   person cannot be sent a link to: somebody was told "I sent it

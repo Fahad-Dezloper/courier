@@ -185,6 +185,7 @@ textarea {
    face, which is the whole point of having two. */
 .wordmark,
 .eyebrow,
+.netflag,
 h1.title,
 .label,
 .tab,
@@ -277,9 +278,39 @@ h1.title,
 .brandbar {
   position: relative;
   display: flex;
+  /* A column since the network line landed under the mark. With one mark
+     hidden by the colour scheme, this stacks exactly two things. */
+  flex-direction: column;
   justify-content: center;
   align-items: center;
+  gap: 7px;
   padding: 8px 0 6px;
+}
+
+/* Which chain this is, said once, under the mark, before anything asks for a
+   wallet or an amount. Sized like an eyebrow rather than a badge: it should
+   be read on the way past, not argued with. The promise rides on the same
+   line because the two facts are one thought — these lumens are not money
+   yet, and that is temporary. */
+.netflag {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* A dot, not a middot: the glyph sits off the optical centre at this size. */
+.netflag-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
 }
 
 /* ── theme switch ───────────────────────────────────────── */
@@ -659,6 +690,12 @@ h1.title {
    the short-screen tiers at the bottom of this file can close it. */
 .send-go {
   margin-top: 18px;
+}
+
+/* The faucet, directly under the button whose refusal it answers. Secondary
+   on purpose: it is the way out of a dead end, not the thing to do. */
+.send-aside {
+  margin-top: 10px;
 }
 
 .pad {

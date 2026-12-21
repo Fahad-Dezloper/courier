@@ -58,6 +58,12 @@ Before it signs anything, the engine reads Horizon's own root endpoint and refus
 if the network it reports disagrees with `STELLAR_NETWORK`. It fails closed: an unreachable
 Horizon is a refusal, not a shrug.
 
+One behaviour follows from the network rather than from a setting of its own: on `testnet`,
+`POST /api/faucet` will open a Stellar account for a connected wallet out of friendbot, and
+the send screen offers it to a wallet that has none. On `public` that route refuses before
+it reads anything and the button is never drawn. There is no variable that turns a faucet
+on against real money.
+
 ## Submission
 
 | Variable | Default | What it is |

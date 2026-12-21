@@ -324,6 +324,47 @@ export async function walletBalance(address: string): Promise<{
   return { ...res, network: asNetwork(res.network) };
 }
 
+/**
+ * Which chain this deployment settles on, readable before anybody connects
+ * anything. `faucet` says whether `fundTestWallet` will do something here, so
+ * the page can leave the button out rather than show one that always fails.
+ */
+export async function networkInfo(): Promise<{
+  network: Network | null;
+  networkPassphrase: string;
+  faucet: boolean;
+}> {
+  const res = await call<{
+    network?: Network;
+    networkPassphrase?: string;
+    faucet?: boolean;
+  }>("/api/network");
+  return {
+    network: asNetwork(res.network),
+    networkPassphrase: res.networkPassphrase ?? "",
+    faucet: res.faucet === true,
+  };
+}
+
+/**
+ * Ask the testnet faucet to open a Stellar account for this wallet.
+ *
+ * Only meaningful when `networkInfo().faucet` is true; the server refuses on
+ * mainnet whatever the browser believes. Returns the balance as the ledger
+ * holds it afterwards, so the caller does not have to guess how long to wait
+ * before re-reading.
+ */
+export async function fundTestWallet(address: string): Promise<{
+  exists: boolean;
+  balanceXlm: number;
+  sendableXlm: number;
+}> {
+  return call<{ exists: boolean; balanceXlm: number; sendableXlm: number }>(
+    "/api/faucet",
+    { method: "POST", body: { address } },
+  );
+}
+
 export async function claimFunds({
   balanceId,
   passphrase,

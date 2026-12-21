@@ -219,6 +219,50 @@ Codes: `x_sign_in_failed` (401, no session or an expired one), `wrong_handle` (4
 
 ---
 
+## Which network this is
+
+<ParamField path="GET /api/network" type="endpoint" />
+
+Readable on arrival, before anything is connected or typed. Every other answer that
+carries a network does so only after the visitor has acted, so this is what lets a page
+say which chain it settles on in its first paint instead of guessing.
+
+<ResponseField name="network" type="'public' | 'testnet'" />
+<ResponseField name="networkPassphrase" type="string">
+  The passphrase itself, so a wallet library can be pointed at the right chain before the
+  first signature rather than corrected after it.
+</ResponseField>
+<ResponseField name="faucet" type="boolean">
+  Whether `POST /api/faucet` will do anything here. False on mainnet, always.
+</ResponseField>
+
+---
+
+## Open an account from the testnet faucet
+
+<ParamField path="POST /api/faucet" type="endpoint" />
+
+Stellar does not hold an address until somebody pays its base reserve, so a freshly
+generated keypair cannot receive anything and cannot sign anything that costs a fee. On
+mainnet that first lumen has to come from a person. On testnet it comes from friendbot,
+and this is a thin wrapper over it.
+
+It spends none of Courier's own float. **Mainnet is refused outright**, before anything is
+read, and an address that already has an account is refused too: friendbot only opens
+accounts, it will not top one up. Per-IP and global hourly caps apply, because the route
+is unauthenticated and the faucet belongs to somebody else.
+
+<ParamField body="address" type="string" required>
+  The `G…` address to open an account for.
+</ParamField>
+
+<ResponseField name="address" type="string" />
+<ResponseField name="exists" type="boolean">Read back off the ledger, not taken from the faucet's answer.</ResponseField>
+<ResponseField name="balanceXlm" type="number" />
+<ResponseField name="sendableXlm" type="number" />
+
+---
+
 ## Who this browser is on X
 
 <ParamField path="GET /api/x/me" type="endpoint" />
