@@ -87,9 +87,13 @@ test("the scopes asked for are read-only identity, and no more", () => {
   const scope = new URL(authorizeUrl({ state: "s", verifier: makeVerifier() })).searchParams.get(
     "scope",
   );
-  assert.equal(scope, "users.read tweet.read");
+  assert.equal(scope, "users.read");
   assert.ok(!scope!.includes("write"));
   assert.ok(!scope!.includes("offline"));
+  // Not an accident, and not a scope to re-add casually: `tweet.read` turns
+  // X's consent screen into "all the posts you can view", which is a poor
+  // thing to show somebody whose only business here is collecting money.
+  assert.ok(!scope!.includes("tweet"));
 });
 
 // ── the session cookie ─────────────────────────────────────────────────────

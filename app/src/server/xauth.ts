@@ -37,9 +37,15 @@ const AUTHORIZE_URL = "https://x.com/i/oauth2/authorize";
 const TOKEN_URL = "https://api.x.com/2/oauth2/token";
 const ME_URL = "https://api.x.com/2/users/me";
 
-/** Read the handle and nothing else. `users.read` does not work without
- *  `tweet.read`, which is why a read-only identity check asks for both. */
-const SCOPES = "users.read tweet.read";
+/** Read the handle and nothing else.
+ *
+ *  `tweet.read` is deliberately absent. It is widely paired with `users.read`
+ *  because `GET /2/users/me` needs it for the `most_recent_tweet_id` and
+ *  `pinned_tweet_id` expansions — and only for those. This call asks for no
+ *  expansions and no `user.fields`, so the scope buys nothing here except a
+ *  consent screen telling the recipient that Courier may read every post they
+ *  can see. That sentence costs more trust than the scope is worth. */
+const SCOPES = "users.read";
 
 /** X gives an authorisation code thirty seconds to live, so every network call
  *  in this file is on a short leash. A hung token exchange is a dead flow. */
