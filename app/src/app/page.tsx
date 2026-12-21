@@ -333,7 +333,10 @@ export default function SendPage() {
               than surprising somebody on the receipt. Only on testnet: on
               mainnet the network is not news and the promise would be stale. */}
           {net?.network === "testnet" ? (
-            <p className="netflag">
+            /* The dot is a styled span with no text, so the two phrases
+               run together into one word for a screen reader. The label is
+               what it is read as; the markup is what it looks like. */
+            <p className="netflag" aria-label="Testnet. Mainnet soon.">
               Testnet
               <span className="netflag-sep" aria-hidden="true" />
               mainnet soon
